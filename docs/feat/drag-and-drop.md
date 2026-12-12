@@ -1,6 +1,6 @@
 # Drag & Drop Live Sorting
 
-> updated 2026-10-07 · v1.32.0
+> updated 2026-12-12 · v1.38.0
 
 Tài liệu chi tiết về tính năng kéo thả trực quan (Live Sorting) để sắp xếp thứ tự dự án trong Aki Dev Sync. Tính năng này được xây dựng thuần tuý bằng HTML5 Drag & Drop API kết hợp Vue 3 Transition Group và tối ưu hoá hệ thống ở lớp Tauri/WebKit mà không sử dụng bất kỳ thư viện bên thứ ba nào.
 
@@ -12,6 +12,8 @@ Tài liệu chi tiết về tính năng kéo thả trực quan (Live Sorting) đ
 - Người dùng rê chuột vào grip handle (Project Icon) ở cột đầu tiên và kéo để thay đổi vị trí.
 - Các hàng dự án xung quanh tự động trượt ra nhường chỗ một cách trực quan nhờ hiệu ứng chuyển động FLIP của `<transition-group>` trong Vue 3.
 - Khi người dùng thả chuột (kết thúc hành động drag), vị trí mới được persist qua action `reorderProjects` (`src/store/remoteActions.js`) - id-based, host-resolved (PERSIST-1) để một companion kéo thả cũng ghi đè đúng `projects.value` của HOST - action này gọi Rust Command `save_projects` để ghi lại `projects.json` trên đĩa.
+
+- Kéo thả chỉ bật khi danh sách ở chế độ **Manual** và không có filter (`isManualView`, `docs/feat/project-table.md` § Sort and filter). Khi đang sort hoặc filter, handle bị khoá (tooltip nêu lý do) vì thứ tự trên màn hình không còn là thứ tự lưu; `reorderProjects` không bao giờ nhận thứ tự đã sort/lọc.
 
 ### 2. Thiết kế Spacing Nhất quán và Khoa học (Đồng bộ Grid bằng CSS Variables)
 - **Đồng bộ cột bằng CSS Variables + subgrid:** Để tránh lệch cột giữa `.grid-header` và các `.grid-row` khi nội dung thay đổi, ứng dụng sử dụng CSS Variables `--grid-cols: minmax(12rem, 2fr) 2.5rem 2.5rem 2.5rem 7rem 1fr;` định nghĩa một lần duy nhất tại container cha (`.projects-table-container`, `ProjectTable.vue`). `.projects-grid` là grid thật duy nhất áp `grid-template-columns: var(--grid-cols)`; cả `.grid-header` và mỗi `.grid-row` đều là `subgrid` của nó (qua `display: contents` trên wrapper `.grid-body`), nên auto-floor của mỗi cột được tính chung một lần trên toàn bộ grid thay vì lệch nhau giữa header và row.

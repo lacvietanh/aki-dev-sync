@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [Unreleased]
 
+### Added
+- **The project list can be sorted and filtered without taking any space**: click the `PROJECTS (n)` label or press `⌘F` for a popup with a filter box (name, id, path, host; accent-insensitive) and Manual / Name / ID / User (from `~/.ssh/config`) / Activity sorting. The label turns cyan and reads `(k/n)` while active. The sort is remembered. `projects.json` order and drag order are untouched, and drag is off until Manual with no filter.
+
 ### Changed
 - **An open Notes or Tasks dialog shows outside changes within 2 seconds**, and keeps any text still being typed.
 

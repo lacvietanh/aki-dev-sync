@@ -944,6 +944,95 @@ input:checked+.slider:before {
   top: calc(anchor(bottom) + 4px);
 }
 
+/* Project table sort + filter popup (ProjectTable.vue): the .open-popup shell, anchored to the PROJECTS header label (.view-trigger). */
+.view-popup {
+  position-anchor: --view-anchor;
+  width: min(20rem, calc(100vw - 16px));
+  font-size: 11px;
+}
+
+.view-popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.view-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  background: var(--surface-deep);
+  border: 1px solid var(--accent-cyan-edge);
+  border-radius: var(--radius-control);
+  color: var(--text-faint);
+}
+
+.view-search:focus-within {
+  border-color: var(--accent-cyan);
+}
+
+.view-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--text-light);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+.view-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.view-search-clear {
+  padding: 0 2px;
+  color: var(--text-faint);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.view-search-clear:hover {
+  color: var(--text-light);
+}
+
+.view-sort {
+  display: flex;
+  gap: 4px;
+}
+
+.view-chip {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-soft);
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-chip:hover {
+  color: var(--white);
+  background: var(--accent-cyan-wash);
+}
+
+.view-chip.is-on {
+  color: var(--accent-cyan);
+  background: var(--accent-cyan-wash);
+  border-color: var(--accent-cyan-edge);
+}
+
 /* Read-only "Sync Changes" popover: native popover + anchor positioning below its badge, clamped 8px off both window edges (docs/plan/done/conflict-detection-and-agy-report.md §4 + Amendments). */
 .conflict-popup {
   --conflict-popup-w: min(360px, calc(100vw - 16px));

@@ -137,6 +137,14 @@
         </div>
 
         <div class="feature-card">
+          <div class="feature-icon icon-tasks"><i class="fa-solid fa-arrow-down-a-z"></i></div>
+          <div class="feature-text">
+            <strong>Project Sort & Filter</strong>
+            <span>Click the <strong>PROJECTS</strong> header or press <code>⌘F</code> to filter by name, id, path or host and sort by Manual, Name, ID, User or Activity - view only, your drag order is never rewritten.</span>
+          </div>
+        </div>
+
+        <div class="feature-card">
           <div class="feature-icon icon-openpopup"><i class="fa-solid fa-grip"></i></div>
           <div class="feature-text">
             <strong>Open Popup & Stack Launcher</strong>

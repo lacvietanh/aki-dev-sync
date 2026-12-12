@@ -44,10 +44,10 @@ function onDockTransition(e) {
   dockAnimClear = setTimeout(() => { dockAnimating.value = false; }, 60);
 }
 
-// Esc collapses the log stack from anywhere, except inside a modal or terminal (xterm needs Esc for vim/less).
+// Esc collapses the log stack from anywhere, except inside a modal, a terminal (xterm needs Esc for vim/less) or the open project sort/filter popup (its Esc clears the filter, then closes it).
 function handleEsc(e) {
   if (e.key !== 'Escape') return;
-  if (document.querySelector('.modal-overlay')) return;
+  if (document.querySelector('.modal-overlay, .view-popup:popover-open')) return;
   if (document.activeElement?.closest?.('.pty-terminal')) return;
   if (!isLogExpanded.value) return;
   activeLogProjectId.value = null;

@@ -4,7 +4,9 @@
       <!-- Header -->
       <div class="grid-header">
         <div class="grid-header-cell col-project-info col-project-info-header">
-          <span><span class="u-narrow-hide">PROJECTS</span><span class="u-wide-hide">PJ</span> ({{ projects.length }})</span>
+          <button class="view-trigger" :class="{ 'is-active': !isManualView }" popovertarget="view-popup" :title="viewTooltip" aria-label="Sort and filter projects">
+            <span class="u-narrow-hide">PROJECTS</span><span class="u-wide-hide">PJ</span> ({{ isFiltering ? `${viewProjects.length}/${projects.length}` : projects.length }})
+          </button>
           <button
                   class="btn-tech btn-tech-primary btn-new-project-inline"
                   @click="handleCreateNew"
@@ -63,9 +65,17 @@
           </div>
         </div>
 
+        <!-- A filter that hides every project: say so and offer the way out. -->
+        <div v-else-if="viewProjects.length === 0" class="grid-row-special empty-state" key="no-match">
+          <div class="empty-state-wrap">
+            <div class="empty-state-text">No project matches "{{ filterText.trim() }}".</div>
+            <button class="btn-tech btn-tech-secondary btn-empty-add mt-2" @click="clearFilter">Clear filter</button>
+          </div>
+        </div>
+
         <!-- Project Rows -->
         <div
-             v-for="(p, index) in projects"
+             v-for="(p, index) in viewProjects"
              :key="p.id"
              class="grid-row"
              :class="{ 'row-syncing': projectRuntime[p.id]?.syncing, 'row-dragging': dragFromIndex === index, 'row-disabled': p.disabled }"
@@ -84,8 +94,9 @@
                 <!-- Project Icon (drag handle) -->
                 <div
                      class="project-drag-handle icon-glow"
-                     title="Drag to reorder"
-                     @mousedown="isHandleMouseDown = true">
+                     :class="{ 'is-locked': !isManualView }"
+                     :title="isManualView ? 'Drag to reorder' : 'Reorder is off while sorted or filtered - set Manual and clear the filter'"
+                     @mousedown="isHandleMouseDown = isManualView">
                   <img v-if="!failedIcons[p.id] && projectIconSrc(p.id, iconTimestamp)" :src="projectIconSrc(p.id, iconTimestamp)" class="project-drag-img" draggable="false" @error="failedIcons[p.id] = true" />
                   <i v-else class="fa-solid fa-folder-open text-cyan project-drag-icon-fallback"></i>
                 </div>
@@ -399,17 +410,33 @@
         </div>
       </transition-group>
     </div>
+    <!-- Outside the header grid, so the header's uppercase/letter-spacing never reach it; anchored to .view-trigger. -->
+    <div ref="viewPopupEl" id="view-popup" class="open-popup pin-left is-dropdown view-popup" popover @toggle="onViewPopupToggle">
+      <div class="view-popup-body">
+        <div class="view-search">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input ref="filterInputEl" v-model="filterText" class="view-search-input" type="text" placeholder="name, id, path, host" spellcheck="false" autocomplete="off" @keydown.esc="onFilterEsc" @keydown.enter="onFilterEnter" />
+          <button v-if="filterText" class="view-search-clear" title="Clear filter (Esc)" aria-label="Clear filter" @click="clearFilter(); filterInputEl.focus()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="view-sort">
+          <button v-for="c in SORT_CHOICES" :key="c.key" class="view-chip" :class="{ 'is-on': sortState.key === c.key }" :title="sortChipTitle(c)" @click="chooseSort(c.key)">
+            {{ c.label }}<i v-if="sortState.key === c.key && c.key !== 'manual'" class="fa-solid" :class="sortState.dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down'"></i>
+          </button>
+        </div>
+      </div>
+    </div>
     <AiSettingsModal :show="showAiSettings" @close="showAiSettings = false" />
   </div>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { invoke } from '../utils/tauri';
 import { effectiveAgyModel, effectiveExplainPrompt } from '../store/aiSettingsStore';
 import AiSettingsModal from './modals/AiSettingsModal.vue';
 import { useProjects } from '../composables/useProjects';
 import { useLogs } from '../composables/useLogs';
+import { SORT_CHOICES, sortState, filterText, isFiltering, isManualView, viewProjects, viewTooltip, chooseSort, clearFilter, loadSshUsers } from '../composables/useProjectView';
 import { useSsh } from '../composables/useSsh';
 import { useTerminalTabs } from '../composables/useTerminalTabs';
 import { useAppWindow } from '../composables/useAppWindow';
@@ -443,6 +470,56 @@ const { nativeWindow } = useAppWindow();
 function handleCreateNew() {
   createNewProject(sshHosts);
 }
+
+// --- Sort / filter popup (view only; docs/feat/project-table.md § Sort and filter) ---
+const viewPopupEl = ref(null);
+const filterInputEl = ref(null);
+
+function focusFilter() {
+  filterInputEl.value?.focus();
+  filterInputEl.value?.select();
+}
+
+function onViewPopupToggle(e) {
+  if (e.newState !== 'open') return;
+  loadSshUsers();
+  focusFilter();
+}
+
+// An IME commit or cancel (Vietnamese Telex) sends its own Enter/Esc: it is the IME's, not the filter's.
+const isImeKey = (e) => e.isComposing || e.keyCode === 229;
+
+// Esc clears the text first; with nothing left to clear it falls through and closes the popover.
+function onFilterEsc(e) {
+  if (isImeKey(e) || !filterText.value) return;
+  e.preventDefault();
+  clearFilter();
+}
+
+function onFilterEnter(e) {
+  if (!isImeKey(e)) viewPopupEl.value.hidePopover();
+}
+
+function sortChipTitle(choice) {
+  if (choice.key === 'manual') return 'Stored order - the only order drag can change';
+  if (sortState.value.key !== choice.key) return `Sort by ${choice.label}`;
+  return `Sorted ${sortState.value.dir === 'asc' ? 'ascending' : 'descending'} - click to flip`;
+}
+
+// The terminal owns its keys, and a modal owns the screen.
+function onFindShortcut(e) {
+  if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'f') return;
+  if (e.target.closest?.('.terminal-mount-wrap') || document.querySelector('.modal-overlay')) return;
+  e.preventDefault();
+  if (viewPopupEl.value.matches(':popover-open')) focusFilter();
+  else viewPopupEl.value.showPopover();
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onFindShortcut);
+  loadSshUsers();
+});
+onBeforeUnmount(() => window.removeEventListener('keydown', onFindShortcut));
 
 // Retain currently stored host even if missing from SSH config.
 function hostOptionsFor(p) {
@@ -1016,6 +1093,32 @@ html.fx-glass .grid-header {
   text-align: left;
 }
 
+/* The header label is the sort/filter entry point; lit while a sort or filter is on. The popup it opens is .view-popup in main.css. */
+.view-trigger {
+  anchor-name: --view-anchor;
+  padding: 1px 4px;
+  margin-left: -4px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-trigger:hover {
+  color: var(--accent-cyan);
+}
+
+.view-trigger.is-active {
+  color: var(--accent-cyan);
+  background: var(--accent-cyan-wash);
+  border-color: var(--accent-cyan-edge);
+}
+
 /* Persistent glow for new project action button. */
 .col-project-info-header {
   display: flex;
@@ -1116,6 +1219,15 @@ html.fx-glass .grid-header {
 
 .project-drag-handle:active {
   cursor: grabbing;
+}
+
+.project-drag-handle.is-locked,
+.project-drag-handle.is-locked:active {
+  cursor: default;
+}
+
+.project-drag-handle.is-locked:hover::before {
+  opacity: 0;
 }
 
 .row-dragging {

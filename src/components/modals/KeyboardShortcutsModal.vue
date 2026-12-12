@@ -34,6 +34,12 @@ const GROUPS = [
     ],
   },
   {
+    title: 'Projects',
+    items: [
+      { key: '⌘F', desc: 'Filter and sort the project list (not while a terminal is focused)' },
+    ],
+  },
+  {
     title: 'Terminal (when a terminal is focused)',
     items: [
       { key: '⌘T', desc: 'New terminal tab' },
