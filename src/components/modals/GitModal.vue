@@ -246,7 +246,7 @@ async function handleCommit() {
 .git-url-link {
   display: inline-flex;
   align-items: center;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--accent-cyan, var(--accent-cyan));
   cursor: pointer;

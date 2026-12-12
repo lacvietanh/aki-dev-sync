@@ -408,7 +408,7 @@ export async function openSelectDialog(project) {
   if (conflicts.length > 0) {
     const rows = conflicts.map(f =>
       `<tr>
-        <td style="text-align:left;padding:3px 8px;font-size:11px;font-family:monospace;word-break:break-all">${escHtml(f.rel_path)}</td>
+        <td style="text-align:left;padding:3px 8px;font-size:11px;font-family:var(--font-mono);word-break:break-all">${escHtml(f.rel_path)}</td>
         <td style="padding:3px 8px;font-size:11px;white-space:nowrap">${escHtml(f.local_mtime_fmt)}</td>
         <td style="padding:3px 8px;font-size:11px;white-space:nowrap;color:#f59e0b">${escHtml(f.remote_mtime_fmt)}</td>
       </tr>`

@@ -113,7 +113,7 @@ onMounted(() => {
   box-sizing: border-box;
   padding: 14px 12px;
   font-size: 30px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   letter-spacing: 8px;
   text-align: center;
   color: #e6e8ec;

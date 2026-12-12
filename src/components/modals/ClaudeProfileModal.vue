@@ -133,7 +133,7 @@ async function applyMode(mode) {
   padding: 7px 10px;
   font-size: 11px;
   color: var(--slate-200);
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-family: var(--font-mono);
   outline: none;
   transition: border-color 0.15s;
   box-sizing: border-box;

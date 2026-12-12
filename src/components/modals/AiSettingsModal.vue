@@ -98,7 +98,7 @@ function save() {
   border-radius: 4px;
   padding: 6px;
   font-size: 11px;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 .ai-prompt:focus { outline: none; border-color: var(--blue-500); }
 .ai-hint { color: var(--slate-500); font-size: 11px; margin-top: 4px; }

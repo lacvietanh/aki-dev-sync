@@ -242,7 +242,7 @@ defineExpose({
   padding: 4px 8px;
   background: var(--surface-abyss);
   color: var(--text-light);
-  font-family: ui-monospace, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.4;
   word-break: break-all;

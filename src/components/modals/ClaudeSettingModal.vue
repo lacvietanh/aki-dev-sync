@@ -964,7 +964,7 @@ const previewHtml = computed(() => {
 }
 
 .preview-line {
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   margin: 0;
   /* Wrapping is controlled by .pv-block, not by the text itself - see previewHtml. */
@@ -1145,7 +1145,7 @@ const previewHtml = computed(() => {
 }
 
 .ctl-part {
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   color: var(--slate-500);
   background: var(--surface-faint);
@@ -1356,7 +1356,7 @@ const previewHtml = computed(() => {
   font-size: 10px;
   color: var(--gray-600);
   padding: 1px 3px;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 /* TransitionGroup reorder animation for draggable rows. */

@@ -87,7 +87,7 @@ const collection = useGlobalTaskCollection()
   max-height: 60vh;
   color: var(--slate-200);
   font-size: 13px;
-  font-family: 'JetBrains Mono', 'Fira Mono', monospace;
+  font-family: var(--font-mono);
   line-height: 1.6;
   resize: vertical;
 }

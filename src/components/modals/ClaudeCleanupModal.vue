@@ -319,7 +319,7 @@ watch(
   font-size: 11px;
   font-weight: 700;
   color: var(--slate-400);
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .chev {
@@ -385,7 +385,7 @@ watch(
 }
 
 .entry-size {
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .cleanup-status {

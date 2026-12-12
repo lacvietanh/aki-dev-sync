@@ -160,7 +160,7 @@ function shortDir(p) {
   border: 1px solid var(--border-color);
   border-radius: 3px;
   color: var(--text-muted);
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.4;
 }
@@ -171,7 +171,7 @@ function shortDir(p) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-muted);
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
@@ -183,7 +183,7 @@ function shortDir(p) {
   display: flex;
   gap: 6px;
   align-items: baseline;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 

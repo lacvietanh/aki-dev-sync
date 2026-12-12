@@ -216,7 +216,7 @@ function pairedOn(secs) {
   border-radius: var(--radius-control);
   background: var(--bg-tertiary);
   color: var(--text-light);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -255,7 +255,7 @@ function pairedOn(secs) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--accent-cyan);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 

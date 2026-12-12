@@ -507,7 +507,7 @@ function applyPreset(stack) {
   font-weight: 400;
   color: var(--text-darker);
   font-style: italic;
-  font-family: monospace;
+  font-family: var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

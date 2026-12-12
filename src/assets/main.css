@@ -30,6 +30,8 @@
   --dock-header-h: calc(var(--control-h) + 5px);
   /* One easing shared by the container height and the stacks' flex so both animate on the same clock. */
   --dock-ease: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* The one monospace stack: ui-monospace is SF Mono, which carries all 104 Vietnamese letters; Menlo lacks 46 of them (ắ, ế, ẩ…), so a stack that reaches Menlo draws those letters in a fallback font mid-word. */
+  --font-mono: ui-monospace, monospace;
   --bg-primary: #0A0F16;
   --border-card: rgba(0, 210, 255, 0.15);
   --accent-cyan: #00d2ff;
@@ -352,7 +354,7 @@ a {
   padding: 2px 12px;
   font-size: 11px;
   line-height: 16px;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -519,7 +521,7 @@ a {
   gap: 2px;
   font-size: 10px;
   color: var(--text-darker);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .path-local,
@@ -1222,7 +1224,7 @@ input:checked+.slider:before {
   flex: 1;
   padding: 12px 16px;
   overflow-y: auto;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   color: var(--cyan-200);
@@ -1480,7 +1482,7 @@ body.swal2-toast-shown .swal2-container.swal2-top-end {
   padding: 6px 8px;
   color: var(--white);
   font-size: 12px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   outline: none;
   transition: border-color 0.2s;
 }
@@ -1620,7 +1622,7 @@ body.swal2-toast-shown .swal2-container.swal2-top-end {
   box-sizing: border-box;
   flex: 1;
   width: 100%;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
   padding: 16px;

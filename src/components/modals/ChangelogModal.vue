@@ -86,7 +86,7 @@ watch(() => bodyRef.value, (el) => {
   background: var(--surface-hover);
   border-radius: 3px;
   padding: 1px 4px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--cyan-200);
 }

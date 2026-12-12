@@ -959,7 +959,7 @@ function onViewShortcut(e) {
 }
 
 .remote-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 3px;
@@ -981,7 +981,7 @@ function onViewShortcut(e) {
 }
 
 .remote-url {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   color: var(--slate-300);
 }
 
