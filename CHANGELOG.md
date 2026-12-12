@@ -3,7 +3,7 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
-## [Unreleased]
+## [1.39.0] - 2026-12-13
 
 ### Added
 - **The project list can be sorted and filtered without taking any space**: click the `PROJECTS (n)` label or press `⌘F` for a popup with a filter box (name, id, path, host; accent-insensitive) and Manual / Name / ID / User (from `~/.ssh/config`) / Activity sorting. The label turns cyan and reads `(k/n)` while active. The sort is remembered. `projects.json` order and drag order are untouched, and drag is off until Manual with no filter.
