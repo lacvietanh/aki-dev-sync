@@ -77,29 +77,13 @@ pub async fn write_global_note(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::fs;
-
-    /// Self-cleaning scratch directory, the same pattern as the project_notes.rs tests.
-    struct Scratch(PathBuf);
-    impl Scratch {
-        fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("aki-globalnote-test-{}-{}", tag, std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            Scratch(dir)
-        }
-    }
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
 
     #[test]
     fn a_note_file_that_does_not_parse_is_an_error_on_read_and_is_never_written_over() {
-        let dir = Scratch::new("corrupt");
-        let path = dir.0.join("globalnote.json");
+        let dir = TestDir::new("globalnote", "corrupt");
+        let path = dir.join("globalnote.json");
         let half_written = r#"{"content":"my note","tasks":[{"id":"t1""#;
         fs::write(&path, half_written).unwrap();
 

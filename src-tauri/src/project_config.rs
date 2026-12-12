@@ -302,31 +302,10 @@ pub async fn write_project_configs_if_missing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::fs;
 
-    struct Scratch(PathBuf);
-    impl Scratch {
-        fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!(
-                "aki-project-config-test-{}-{}",
-                tag,
-                std::process::id()
-            ));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            Scratch(dir)
-        }
-        fn path(&self) -> String {
-            self.0.to_string_lossy().to_string()
-        }
-    }
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn write_raw(dir: &Scratch, body: &str) {
+    fn write_raw(dir: &TestDir, body: &str) {
         let p = config_path(&dir.path());
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, body).unwrap();
@@ -340,14 +319,14 @@ mod tests {
 
     #[test]
     fn missing_file_in_a_real_dir_reads_missing() {
-        let d = Scratch::new("missing");
+        let d = TestDir::new("project-config", "missing");
         let r = read_blocking(&d.path());
         assert_eq!(r.status, ProjectConfigStatus::Missing);
     }
 
     #[test]
     fn invalid_json_reads_corrupt_and_never_defaults() {
-        let d = Scratch::new("corrupt");
+        let d = TestDir::new("project-config", "corrupt");
         write_raw(&d, "<<<<<<< HEAD\n{\"name\":\"mine\"}\n=======\n");
         let r = read_blocking(&d.path());
         assert_eq!(r.status, ProjectConfigStatus::Corrupt);
@@ -356,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_file_with_only_one_key_still_loads() {
-        let d = Scratch::new("partial");
+        let d = TestDir::new("project-config", "partial");
         write_raw(&d, r#"{"name":"x"}"#);
         let r = read_blocking(&d.path());
         assert_eq!(r.status, ProjectConfigStatus::Ok);
@@ -367,7 +346,7 @@ mod tests {
 
     #[test]
     fn write_then_read_round_trips() {
-        let d = Scratch::new("roundtrip");
+        let d = TestDir::new("project-config", "roundtrip");
         let file = ProjectConfigFile {
             name: "demo".into(),
             production_url: "https://demo.example.com".into(),
@@ -388,14 +367,14 @@ mod tests {
 
     #[test]
     fn require_ok_excludes_refuses_a_missing_project_json() {
-        let d = Scratch::new("require-excludes-missing");
+        let d = TestDir::new("project-config", "require-excludes-missing");
         let err = require_ok_excludes(&d.path());
         assert!(err.is_err());
     }
 
     #[test]
     fn require_ok_excludes_refuses_a_corrupt_project_json() {
-        let d = Scratch::new("require-excludes-corrupt");
+        let d = TestDir::new("project-config", "require-excludes-corrupt");
         write_raw(&d, "not json at all");
         let err = require_ok_excludes(&d.path());
         assert!(err.is_err());
@@ -409,7 +388,7 @@ mod tests {
 
     #[test]
     fn require_ok_excludes_uses_the_file_even_when_the_passed_object_would_have_had_none() {
-        let d = Scratch::new("require-excludes-ok");
+        let d = TestDir::new("project-config", "require-excludes-ok");
         let file = ProjectConfigFile {
             pull_excludes: vec![".git/".into(), "node_modules/".into()],
             push_excludes: vec!["node_modules/".into()],
@@ -423,7 +402,7 @@ mod tests {
 
     #[test]
     fn seed_does_not_overwrite_an_existing_file() {
-        let d = Scratch::new("no-overwrite");
+        let d = TestDir::new("project-config", "no-overwrite");
         write_raw(&d, r#"{"name":"kept"}"#);
         let outcome = seed_one(
             &d.path(),
@@ -439,7 +418,7 @@ mod tests {
 
     #[test]
     fn seed_writes_when_absent_and_non_empty() {
-        let d = Scratch::new("write-missing");
+        let d = TestDir::new("project-config", "write-missing");
         let outcome = seed_one(
             &d.path(),
             ProjectConfigFile {
@@ -465,7 +444,7 @@ mod tests {
     /// exactly — the bytes on disk must survive untouched (both sides of a git conflict are still there).
     #[test]
     fn write_refuses_a_corrupt_file_instead_of_overwriting_it() {
-        let d = Scratch::new("write-refuse-corrupt");
+        let d = TestDir::new("project-config", "write-refuse-corrupt");
         let body = "<<<<<<< HEAD\n{\"name\":\"mine\"}\n=======\n";
         write_raw(&d, body);
         assert!(write_blocking(
@@ -487,8 +466,8 @@ mod tests {
     /// `project.json` byte-identical — checked across >=2 projects (each project = its own local_path here).
     #[test]
     fn writing_one_project_leaves_another_projects_config_byte_identical() {
-        let a = Scratch::new("multi-a");
-        let b = Scratch::new("multi-b");
+        let a = TestDir::new("project-config", "multi-a");
+        let b = TestDir::new("project-config", "multi-b");
         write_blocking(
             &a.path(),
             ProjectConfigFile {
@@ -538,7 +517,7 @@ mod tests {
     /// existing file (a hand-added key, or a newer build's field), survives a dialog save untouched.
     #[test]
     fn write_preserves_an_unknown_top_level_key() {
-        let d = Scratch::new("unknown-top-level-key");
+        let d = TestDir::new("project-config", "unknown-top-level-key");
         write_raw(
             &d,
             r#"{"name":"kept-name","future_field":"do-not-drop-me"}"#,
@@ -563,7 +542,7 @@ mod tests {
     /// The same preservation applies one level down, inside `commands`.
     #[test]
     fn write_preserves_an_unknown_commands_key() {
-        let d = Scratch::new("unknown-commands-key");
+        let d = TestDir::new("project-config", "unknown-commands-key");
         // `deploy` is now a named field on `ProjectConfigCommands` (deploy plan) - use a genuinely unknown key here instead, so this test still exercises the `extra` flatten path it was written for.
         write_raw(
             &d,
@@ -596,7 +575,7 @@ mod tests {
     /// deploy plan: `commands.deploy` round-trips through the same read-modify-write path as `dev`/`build`.
     #[test]
     fn write_then_read_round_trips_commands_deploy() {
-        let d = Scratch::new("deploy-roundtrip");
+        let d = TestDir::new("project-config", "deploy-roundtrip");
         let file = ProjectConfigFile {
             commands: ProjectConfigCommands {
                 deploy: "npm run deploy".into(),
@@ -613,10 +592,10 @@ mod tests {
     /// exactly which outcome each project got.
     #[test]
     fn seed_outcomes_cover_written_already_owned_nothing_to_seed_and_unavailable() {
-        let has_values = Scratch::new("seed-has-values");
-        let already_owned = Scratch::new("seed-already-owned");
+        let has_values = TestDir::new("project-config", "seed-has-values");
+        let already_owned = TestDir::new("project-config", "seed-already-owned");
         write_raw(&already_owned, r#"{"name":"existing"}"#);
-        let empty = Scratch::new("seed-empty");
+        let empty = TestDir::new("project-config", "seed-empty");
 
         assert_eq!(
             seed_one(

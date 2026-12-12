@@ -142,8 +142,7 @@ mod tests {
     fn run_probe(name: &str, frames: &[(&str, &str, u64)]) -> (bool, String) {
         use std::io::Write;
         use std::os::unix::fs::PermissionsExt;
-        let home = std::env::temp_dir().join(format!("aki-ag-probe-test-{}", name));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = crate::test_dir::TestDir::new("ag-probe", name);
         let dir = home.join(".gemini/antigravity-cli/rate-limits");
         let bin = home.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
@@ -170,7 +169,7 @@ mod tests {
             std::env::var("PATH").unwrap_or_default()
         );
         let out = std::process::Command::new("sh")
-            .env("HOME", &home)
+            .env("HOME", &*home)
             .env("PATH", path_env)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -181,7 +180,6 @@ mod tests {
                 c.wait_with_output()
             })
             .unwrap();
-        let _ = std::fs::remove_dir_all(&home);
         (
             out.status.success(),
             String::from_utf8_lossy(&out.stdout).to_string(),

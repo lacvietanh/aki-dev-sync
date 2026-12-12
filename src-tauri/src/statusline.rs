@@ -584,6 +584,7 @@ fn preview(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     /// A transcript of the Vue component's defaults (the real SSOT); `generated_defaults_match_template` proves it is still accurate.
     fn test_config() -> StatuslineConfig {
@@ -966,30 +967,33 @@ EOF
         assert_eq!(cache_fields(&home)[1..], ["60", "17179869184"], "the refreshed line lost the cached size");
     }
 
-    /// PATH `/bin:/usr/sbin:/sbin` stands for a Finder launch on macOS < 15 (no `/usr/bin/jq`): the control run proves jq is hidden, the seeded run that `$HOME/.local/bin/jq` is found.
+    /// The `jq` first on a Finder launch PATH records the PATH the script's tools see, so no real jq location can mask a missing dir.
     #[cfg(target_os = "macos")]
     #[test]
-    fn macos_script_finds_a_user_installed_jq_when_the_launch_path_has_none() {
+    fn macos_script_appends_homebrew_and_user_bin_dirs_to_a_finder_launch_path() {
         let real_jq = std::env::var("PATH")
             .unwrap()
             .split(':')
             .map(|dir| std::path::Path::new(dir).join("jq"))
             .find(|p| p.is_file())
             .expect("jq on the test machine's PATH");
-        let jq_wrapper = format!("#!/bin/sh\nexec {} \"$@\"\n", real_jq.display());
+        let recording_jq = format!("#!/bin/sh\nprintf '%s' \"$PATH\" > \"$HOME/tool-path\"\nexec {} \"$@\"\n", real_jq.display());
         let payload = r#"{"cwd":"/tmp/demo","model":"gemini-2.5-flash"}"#;
-        let files = [(".local/bin/jq", jq_wrapper.as_str())];
-        let launch_path = ("PATH", "/bin:/usr/sbin:/sbin".to_string());
         let mut cfg = test_config();
         cfg.fields.iter_mut().filter(|f| f.key == "ram").for_each(|f| f.enabled = false);
+        let tool_path = |name: &str, ostype: &str| -> (String, String, String) {
+            let launch = format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", test_home(name).join("bin").display());
+            let env = [("PATH", launch.clone()), ("OSTYPE", ostype.to_string())];
+            let (_, home) = run_script_env(name, &gen(&cfg), payload, &[("bin/jq", recording_jq.as_str())], &env);
+            let seen = std::fs::read_to_string(home.join("tool-path")).expect("the script never ran jq");
+            (launch, home.display().to_string(), seen)
+        };
 
-        let control = [launch_path.clone(), ("OSTYPE", "linux-gnu".to_string())];
-        let (line, _) = run_script_env(".gemini/antigravity-cli/path_control.sh", &gen(&cfg), payload, &files, &control);
-        assert!(!plain(&line).contains("2.5-flash"), "jq was reachable without the seed, so this run proves nothing: {}", plain(&line));
+        let (launch, _, seen) = tool_path(".gemini/antigravity-cli/path_control.sh", "linux-gnu");
+        assert_eq!(seen, launch, "a non-mac run changed the PATH it was launched with");
 
-        let seeded = [launch_path, ("OSTYPE", "darwin22".to_string())];
-        let (line, _) = run_script_env(".gemini/antigravity-cli/path_seeded.sh", &gen(&cfg), payload, &files, &seeded);
-        assert!(plain(&line).contains("2.5-flash"), "the script did not find jq in $HOME/.local/bin: {}", plain(&line));
+        let (launch, home, seen) = tool_path(".gemini/antigravity-cli/path_seeded.sh", "darwin22");
+        assert_eq!(seen, format!("{}:/opt/homebrew/bin:/usr/local/bin:{}/.local/bin", launch, home), "a mac run did not append Homebrew, /usr/local, then $HOME/.local/bin");
     }
 
     // ---- helpers -------------------------------------------------------------------------
@@ -1000,7 +1004,7 @@ EOF
         script: &str,
         payload: &str,
         files: &[(&str, &str)],
-    ) -> (String, std::path::PathBuf) {
+    ) -> (String, TestDir) {
         run_script_env(name, script, payload, files, &[])
     }
 
@@ -1011,7 +1015,7 @@ EOF
         payload: &str,
         files: &[(&str, &str)],
         env: &[(&str, String)],
-    ) -> (String, std::path::PathBuf) {
+    ) -> (String, TestDir) {
         run_script_aged(name, script, payload, files, env, &[])
     }
 
@@ -1023,10 +1027,8 @@ EOF
         files: &[(&str, &str)],
         env: &[(&str, String)],
         aged: &[(&str, u64)],
-    ) -> (String, std::path::PathBuf) {
-        let home = test_home(name);
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
+    ) -> (String, TestDir) {
+        let home = TestDir::new("statusline", name);
         for (rel, contents) in files {
             let p = home.join(rel);
             if let Some(parent) = p.parent() {
@@ -1068,7 +1070,7 @@ EOF
         );
         let out = std::process::Command::new("bash")
             .arg(&path)
-            .env("HOME", &home)
+            .env("HOME", &*home)
             .env("PATH", path_env)
             // If run from inside a Claude Code session, CLAUDE_CONFIG_DIR is inherited and overrides this fake HOME, leaking the real account into the script's output.
             .env_remove("CLAUDE_CONFIG_DIR")
@@ -1087,7 +1089,7 @@ EOF
 
     /// The private $HOME `run_script_aged` gives the script invoked as `name`.
     fn test_home(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("aki-statusline-test/{}", name.replace('/', "_")))
+        TestDir::path_for("statusline", name)
     }
 
     // ---- behavioural tests, per docs/plan/done/1.18.0-statusline-apply-correctness.md §P2-4 ------
@@ -1349,7 +1351,7 @@ EOF
     #[test]
     fn cc_config_dir_slot_picks_its_own_account() {
         // Two logins share one config dir: CLAUDE_CONFIG_DIR set (hashed slot) vs unset (default slot).
-        let home = std::env::temp_dir().join("aki-statusline-test/cc_slot.sh");
+        let home = test_home("cc_slot.sh");
         let config_dir = home.join(".claude").display().to_string();
         let slot = String::from_utf8(
             std::process::Command::new("sh")
@@ -2152,30 +2154,9 @@ EOF
 
     // ---- P0-3: transactional installer -------------------------------------------------------
 
-    /// A test's private HOME, removed when the test ends, pass or fail.
-    struct InstallerHome(std::path::PathBuf);
-    impl std::ops::Deref for InstallerHome {
-        type Target = std::path::Path;
-        fn deref(&self) -> &std::path::Path {
-            &self.0
-        }
-    }
-    impl Drop for InstallerHome {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// Runs an installer script in a private temp home; returns (exit_success, home).
-    fn run_installer(label: &str, script: &str, files: &[(&str, &str)]) -> (bool, InstallerHome) {
-        let home = std::env::temp_dir().join(format!(
-            "aki-installer-test-{}-{}",
-            label.replace('/', "_"),
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&home);
-        let guard = InstallerHome(home.clone());
-        std::fs::create_dir_all(&home).unwrap();
+    fn run_installer(label: &str, script: &str, files: &[(&str, &str)]) -> (bool, TestDir) {
+        let home = TestDir::new("installer", label);
         for (rel, contents) in files {
             let p = home.join(rel);
             if let Some(parent) = p.parent() {
@@ -2187,20 +2168,22 @@ EOF
         std::fs::write(&script_path, script).unwrap();
         let status = std::process::Command::new("sh")
             .arg(&script_path)
-            .env("HOME", &home)
+            .env("HOME", &*home)
             .env_remove("CLAUDE_CONFIG_DIR")
             .output()
             .unwrap()
             .status;
-        (status.success(), guard)
+        (status.success(), home)
     }
 
-    fn jq_present() -> bool {
-        std::process::Command::new("sh")
+    /// The installer merges settings.json with jq; without one these tests would pass having run nothing.
+    fn require_jq() {
+        let found = std::process::Command::new("sh")
             .args(["-c", "command -v jq >/dev/null 2>&1"])
             .status()
             .map(|s| s.success())
-            .unwrap_or(false)
+            .unwrap_or(false);
+        assert!(found, "jq on the test machine's PATH: the installer tests need it");
     }
 
     /// §P0-3 static. The settings mktemp must use a directory derived from the settings
@@ -2271,9 +2254,7 @@ EOF
     /// remain in the settings directory.
     #[test]
     fn installer_cleans_up_settings_tmp_on_failure() {
-        if !jq_present() {
-            return;
-        }
+        require_jq();
         for (alias, settings_rel, settings_dir) in [
             ("cc", ".claude/settings.json", ".claude"),
             (
@@ -2287,24 +2268,21 @@ EOF
                 &joined(&[alias]),
                 &[(settings_rel, "{not valid json")],
             );
-            let dir = home.join(settings_dir);
-            if dir.exists() {
-                let orphans: Vec<_> = std::fs::read_dir(&dir)
-                    .unwrap()
-                    .filter_map(|e| e.ok())
-                    .filter(|e| {
-                        e.file_name()
-                            .to_string_lossy()
-                            .contains(".settings.aki-tmp.")
-                    })
-                    .collect();
-                assert!(
-                    orphans.is_empty(),
-                    "{}: orphaned settings temp file left after failure: {:?}",
-                    alias,
-                    orphans.iter().map(|e| e.path()).collect::<Vec<_>>()
-                );
-            }
+            let orphans: Vec<_> = std::fs::read_dir(home.join(settings_dir))
+                .expect("the installer removed the settings folder it was given")
+                .filter_map(|e| e.ok())
+                .filter(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .contains(".settings.aki-tmp.")
+                })
+                .collect();
+            assert!(
+                orphans.is_empty(),
+                "{}: orphaned settings temp file left after failure: {:?}",
+                alias,
+                orphans.iter().map(|e| e.path()).collect::<Vec<_>>()
+            );
         }
     }
 
@@ -2312,9 +2290,7 @@ EOF
     /// both targets — writing only one half is the bug this transaction exists to prevent.
     #[test]
     fn installer_succeeds_and_writes_both_halves() {
-        if !jq_present() {
-            return;
-        }
+        require_jq();
         for (alias, settings_rel, script_rel) in [
             (
                 "cc",
@@ -2350,7 +2326,7 @@ EOF
     /// A `claude` that answers `auth status` with an account other than the one any test seeds in the auth cache.
     const CLAUDE_AUTH_STUB: &str = "#!/bin/sh\nprintf '%s' '{\"email\":\"stub-user@example.com\"}'\n";
 
-    fn render_with_auth_cache_aged(name: &str, age_secs: u64) -> (String, std::path::PathBuf) {
+    fn render_with_auth_cache_aged(name: &str, age_secs: u64) -> (String, TestDir) {
         let payload = r#"{"cwd":"/tmp/demo","model":{"display_name":"Sonnet 5"}}"#;
         run_script_aged(
             name,

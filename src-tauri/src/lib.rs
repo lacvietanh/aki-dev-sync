@@ -20,6 +20,8 @@ mod statusline;
 mod sync;
 mod sync_state;
 mod system;
+#[cfg(test)]
+mod test_dir;
 mod web_server;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

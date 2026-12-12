@@ -340,6 +340,7 @@ pub fn migrate_settings_and_state_on_boot(app: &tauri::AppHandle) -> String {
 mod tests {
     use super::*;
     use crate::projects::{SyncHooks, SyncProject, Target};
+    use crate::test_dir::TestDir;
     use std::collections::BTreeMap;
     use std::sync::{Mutex, MutexGuard};
 
@@ -348,33 +349,26 @@ mod tests {
 
     /// Self-cleaning scratch app-data dir so tests never touch the real `~/.aki/devsync`.
     struct Scratch {
-        dir: PathBuf,
+        _dir: TestDir,
         _guard: MutexGuard<'static, ()>,
     }
     impl Scratch {
         fn new(tag: &str) -> Self {
             let guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-            let dir = std::env::temp_dir().join(format!(
-                "aki-sync-state-test-{}-{}",
-                tag,
-                std::process::id()
-            ));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            *TEST_STATE_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.clone());
+            let dir = TestDir::new("sync-state", tag);
+            *TEST_STATE_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.to_path_buf());
             // Also redirect sync.rs's pre-1.32.0 baseline lookups (legacy_flat_baseline / its app-data and pre-1.7.1 fallbacks) into this same scratch dir, never the real home.
             crate::sync::set_test_dirs(
                 Some(dir.join("app-data")),
                 Some(dir.join("legacy-baselines")),
             );
-            Scratch { dir, _guard: guard }
+            Scratch { _dir: dir, _guard: guard }
         }
     }
     impl Drop for Scratch {
         fn drop(&mut self) {
             *TEST_STATE_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
             crate::sync::set_test_dirs(None, None);
-            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
 

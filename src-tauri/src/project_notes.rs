@@ -304,29 +304,10 @@ fn write_blocking(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::fs;
 
-    /// Self-cleaning scratch directory helper (avoids external tempfile crate dependency).
-    struct Scratch(PathBuf);
-    impl Scratch {
-        fn new(tag: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("aki-notes-test-{}-{}", tag, std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            Scratch(dir)
-        }
-        fn path(&self) -> String {
-            self.0.to_string_lossy().to_string()
-        }
-    }
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn write_raw(dir: &Scratch, body: &str) {
+    fn write_raw(dir: &TestDir, body: &str) {
         let p = notes_path(&dir.path());
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, body).unwrap();
@@ -358,7 +339,7 @@ mod tests {
 
     #[test]
     fn missing_file_in_a_real_dir_reads_missing() {
-        let d = Scratch::new("missing");
+        let d = TestDir::new("notes", "missing");
         let r = read_blocking(&d.path());
         assert_eq!(r.status, ProjectNotesStatus::Missing);
         assert!(r.file.is_none());
@@ -366,7 +347,7 @@ mod tests {
 
     #[test]
     fn invalid_json_reads_corrupt_and_never_defaults() {
-        let d = Scratch::new("corrupt");
+        let d = TestDir::new("notes", "corrupt");
         write_raw(&d, "<<<<<<< HEAD\n{\"notes\":\"mine\"}\n=======\n");
         let r = read_blocking(&d.path());
         assert_eq!(r.status, ProjectNotesStatus::Corrupt);
@@ -377,7 +358,7 @@ mod tests {
     #[test]
     fn a_file_with_only_one_key_still_loads() {
         // Every field carries #[serde(default)], so a hand-trimmed file is valid, not corrupt.
-        let d = Scratch::new("partial");
+        let d = TestDir::new("notes", "partial");
         write_raw(&d, r#"{"notes":"x"}"#);
         let r = read_blocking(&d.path());
         assert_eq!(r.status, ProjectNotesStatus::Ok);
@@ -388,7 +369,7 @@ mod tests {
 
     #[test]
     fn write_preserves_the_field_it_was_not_given() {
-        let d = Scratch::new("preserve");
+        let d = TestDir::new("notes", "preserve");
         write_blocking(
             &d.path(),
             Some("hello".into()),
@@ -408,7 +389,7 @@ mod tests {
 
     #[test]
     fn a_task_edit_changes_only_that_task_and_keeps_tasks_another_writer_added() {
-        let d = Scratch::new("entity");
+        let d = TestDir::new("notes", "entity");
         // The app last read [a, b]; meanwhile the notes skill (or a push from another machine) appended c and retitled b, and the app's patch names only a.
         write_raw(
             &d,
@@ -431,7 +412,7 @@ mod tests {
 
     #[test]
     fn remove_drops_only_the_named_task_and_upsert_appends_a_new_id() {
-        let d = Scratch::new("remove");
+        let d = TestDir::new("notes", "remove");
         write_raw(
             &d,
             r#"{"tasks":[{"id":"a","title":"A"},{"id":"b","title":"B"},{"id":"c","title":"C"}]}"#,
@@ -451,7 +432,7 @@ mod tests {
 
     #[test]
     fn a_task_without_a_string_id_is_refused_and_the_file_is_untouched() {
-        let d = Scratch::new("noid");
+        let d = TestDir::new("notes", "noid");
         let body = r#"{"tasks":[{"id":"a","title":"A"}]}"#;
         write_raw(&d, body);
         assert!(write_blocking(&d.path(), None, vec![serde_json::json!({"title":"no id"})], &[]).is_err());
@@ -460,7 +441,7 @@ mod tests {
 
     #[test]
     fn write_rewrites_about_and_schema_even_if_hand_deleted() {
-        let d = Scratch::new("about");
+        let d = TestDir::new("notes", "about");
         write_raw(&d, r#"{"notes":"kept","tasks":[]}"#);
         let w = write_notes(&d.path(), "kept").unwrap();
         assert_eq!(w.about, ABOUT_URL);
@@ -470,7 +451,7 @@ mod tests {
 
     #[test]
     fn write_refuses_a_corrupt_file_instead_of_overwriting_it() {
-        let d = Scratch::new("refuse");
+        let d = TestDir::new("notes", "refuse");
         let body = "<<<<<<< HEAD\n{}\n";
         write_raw(&d, body);
         assert!(write_notes(&d.path(), "new").is_err());
