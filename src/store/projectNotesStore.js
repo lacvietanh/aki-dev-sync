@@ -1,6 +1,7 @@
 // Per-project tasks & notes mirrored in-memory copy of <local_path>/.akidevsync/notes.json (docs/plan/done/1.22.0-notes-json-ssot.md).
 // WHY STORE (NOT COMPOSABLE): services/mirror.js auto-mirrors src/store/ isRef exports host→companion; paired phone lacks filesystem/read commands so store placement provides phone notes for free.
 import { ref } from 'vue'
+import { createKeyedIo } from '../utils/keyedIo'
 
 /**
  * `{ [projectId]: { status, notes, tasks, updated_at, error } }`
@@ -41,18 +42,10 @@ export function dropProjectNotesEntry(id) {
   projectNotes.value = next
 }
 
-// ── Per-id generation token: guards against late async read_project_notes results overwriting newer edits (1.20.0 stale read regression) ──────────────────────────
-// Deliberately non-reactive plain object — internal read bookkeeping, never rendered by UI.
-const generation = Object.create(null)
-
-/** Invalidate every read for this id that is currently in flight, and return the new token. */
-export function bumpProjectNotesGeneration(id) {
-  generation[id] = (generation[id] || 0) + 1
-  return generation[id]
-}
-
-/** Is `token` still the current generation for this id, i.e. may this read's result be applied? */
-export function isCurrentProjectNotesGeneration(id, token) {
-  return (generation[id] || 0) === token
-}
+// ── Per-id ordering of reads and writes, and the generation that keeps a late read from landing over a newer edit (1.20.0 stale read regression) ──
+export const {
+  bump: bumpProjectNotesGeneration,
+  isCurrent: isCurrentProjectNotesGeneration,
+  queue: queueProjectNotesIo,
+} = createKeyedIo()
 

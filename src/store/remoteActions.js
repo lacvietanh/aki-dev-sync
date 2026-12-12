@@ -18,8 +18,11 @@ import {
   getProjectNotesEntry,
   dropProjectNotesEntry,
   bumpProjectNotesGeneration,
+  isCurrentProjectNotesGeneration,
+  queueProjectNotesIo,
 } from './projectNotesStore'
 import { isProjectNotesWritable, refreshProjectNotes } from '../composables/useProjectNotes'
+import { mergeTaskPatch } from '../utils/tasks'
 import { setProjectConfigEntry, getProjectConfigEntry, dropProjectConfigEntry, queueConfigWrite } from './projectConfigStore'
 import { canSaveProjectConfig, replaceProjectById } from '../composables/projectConfigPure'
 import { sshHosts, hasSshUndo, hasSshRedo } from './sshStore'
@@ -125,8 +128,8 @@ export const requestReloadConfig = action('remoteActions.requestReloadConfig', (
   return loadData(sshHosts, true)
 })
 
-// Applies task/notes patch to ONE project by id, writing to `<local_path>/.akidevsync/notes.json` on host.
-// Mutates host reactive store directly so updates mirror cleanly; returns `{ file, clobbered }` or null.
+// Applies one patch `{ notes?, upsert?, remove? }` to ONE project's notes.json on host; Rust merges it into the file on disk (project_notes.rs merge_task_patch).
+// Mutates host reactive store directly so updates mirror cleanly; returns the written file or null.
 export const applyTaskEdit = action('remoteActions.applyTaskEdit', async (projectId, patch) => {
   const p = byId(projectId)
   if (!p || !patch) return null
@@ -137,41 +140,35 @@ export const applyTaskEdit = action('remoteActions.applyTaskEdit', async (projec
     return null
   }
 
-  // Synchronous optimistic update; bumping generation invalidates any in-flight reads.
+  // Synchronous optimistic update; the token invalidates reads in flight and lets only the newest edit's write re-seed the entry.
   const before = getProjectNotesEntry(projectId)
-  bumpProjectNotesGeneration(projectId)
+  const token = bumpProjectNotesGeneration(projectId)
   setProjectNotesEntry(projectId, {
     ...before,
-    ...(patch.tasks !== undefined ? { tasks: patch.tasks } : {}),
+    tasks: mergeTaskPatch(before.tasks, patch),
     ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
   })
 
-  return queueNotesWrite(projectId, async () => {
+  return queueProjectNotesIo(projectId, async () => {
     try {
-      const res = await invoke('write_project_notes', {
+      const file = await invoke('write_project_notes', {
         localPath: p.local_path,
-        // `undefined` -> `null` over IPC instructs Rust to preserve existing on-disk field.
-        notes: patch.notes !== undefined ? patch.notes : null,
-        tasks: patch.tasks !== undefined ? patch.tasks : null,
-        // Read inside queue after prior write completes to avoid false clobber warnings on rapid edits.
-        baseUpdatedAt: getProjectNotesEntry(projectId).updated_at || null,
+        // `null` over IPC tells Rust to leave that part of the file as it is on disk.
+        notes: patch.notes ?? null,
+        upsert: patch.upsert ?? null,
+        remove: patch.remove ?? null,
       })
-      bumpProjectNotesGeneration(projectId)
-      // Re-seed from what is actually on disk, not from what we hoped we wrote.
-      setProjectNotesEntry(projectId, {
-        status: 'ok',
-        notes: res.file.notes,
-        tasks: res.file.tasks,
-        updated_at: res.file.updated_at,
-        error: '',
-      })
-      if (res.clobbered) {
-        Toast.fire({
-          icon: 'warning',
-          title: 'notes.json had newer changes on disk — yours replaced them (recoverable via git)',
+      // Re-seed from disk, which also carries outside writes merged in; a newer edit or read owns the entry otherwise.
+      if (isCurrentProjectNotesGeneration(projectId, token)) {
+        setProjectNotesEntry(projectId, {
+          status: 'ok',
+          notes: file.notes,
+          tasks: file.tasks,
+          updated_at: file.updated_at,
+          error: '',
         })
       }
-      return res
+      return file
     } catch (e) {
       // Retains optimistic value on write failure to prevent losing user input.
       Toast.fire({ icon: 'error', title: `Could not save notes: ${e}` })
@@ -179,16 +176,6 @@ export const applyTaskEdit = action('remoteActions.applyTaskEdit', async (projec
     }
   })
 })
-
-// Per-project promise queue serialising disk writes so consecutive edits observe correct baseUpdatedAt.
-const notesWriteChains = new Map()
-function queueNotesWrite(projectId, run) {
-  const prev = notesWriteChains.get(projectId) || Promise.resolve()
-  // `.then(run, run)` — failed write must not poison chain for subsequent edits.
-  const next = prev.then(run, run)
-  notesWriteChains.set(projectId, next.catch(() => {}))
-  return next
-}
 
 // Re-reads project notes file on host and mirrors result to companions.
 export const requestProjectNotesRefresh = action('remoteActions.requestProjectNotesRefresh', (projectId) => {

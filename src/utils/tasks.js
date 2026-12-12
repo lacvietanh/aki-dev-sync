@@ -69,6 +69,18 @@ export function makeTask(title) {
   }
 }
 
+/** Same merge rule as Rust `merge_task_patch` (project_notes.rs), for the optimistic copy: drop `remove` ids, then shallow-merge each `upsert` entry into the task with its id, or append it. */
+export function mergeTaskPatch(tasks, { upsert = [], remove = [] }) {
+  const removed = new Set(remove)
+  const next = (tasks || []).filter((t) => !removed.has(t.id))
+  for (const entry of upsert) {
+    const i = next.findIndex((t) => t.id === entry.id)
+    if (i === -1) next.push(entry)
+    else next[i] = { ...next[i], ...entry }
+  }
+  return next
+}
+
 /** Identical shape to what TaskCell.vue / ProjectTasksModal.vue compute today. */
 export function summarize(tasks) {
   const total = tasks.length

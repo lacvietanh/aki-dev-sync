@@ -1,6 +1,6 @@
 # Task List & Notes — shared engine, two data sources
 
-> updated 2026-09-27 · v1.31.0
+> updated 2026-12-12 · v1.38.0
 
 A lightweight task list and note-taking module, available in two places that now share one engine: **per-project** (the `TASKS` column, right before `GIT`) and **Global Note** (the titlebar sticky-note icon). Same add/pin/wish/done/notes behavior in both — only what backs the data differs.
 
@@ -8,18 +8,18 @@ A lightweight task list and note-taking module, available in two places that now
 
 | Layer | File | Owns |
 | :-- | :-- | :-- |
-| Pure logic | `src/utils/tasks.js` | `normalizeTasks` (migrations, non-mutating), `sortTasks` (3-tier order), `countOpen`/`countPinned`/`summarize`, `makeTask`. No Vue, no persistence. |
-| Factory | `src/composables/useTaskCollection.js` | `useTaskCollection({ read, apply })` — one task list + one notes field over *any* data source. Every mutator (`addTask`, `toggleProp`, `removeTask`, `updateTitle`, `updateDetail`, `setNotes`) builds a **new** array and hands it to `apply()`; nothing is ever mutated in place. `hideCompleted` is local per instance (transient UI, never persisted). |
-| List UI | `src/components/tasks/TaskListPanel.vue` | The whole task list markup: summary bar, hide-completed toggle, add-row, transition-group ordering, per-row pin/wish/title/detail/time/check/copy/delete. Presentational — takes `tasks`/`summary`/`hideCompleted` as props, emits the edits back up. |
-| Notes UI | `src/components/tasks/NotesField.vue` | The auto-growing notes textarea (`field-sizing: content`), auto-trim on change. |
+| Pure logic | `src/utils/tasks.js` | `normalizeTasks` (migrations, non-mutating), `sortTasks` (3-tier order), `countOpen`/`countPinned`/`summarize`, `makeTask`, `mergeTaskPatch` (the JS copy of Rust's merge rule, for the optimistic update). No Vue, no persistence. |
+| Factory | `src/composables/useTaskCollection.js` | `useTaskCollection({ owner, read, apply })` — one task list + one notes field over *any* data source, showing the owner `owner()` names now. Typing goes through `edit(field, taskId, text)` into a draft that `flushDrafts` saves (§ Saving); `addTask`/`toggleProp`/`removeTask` each send one entity-scoped patch to `apply(owner, patch)` (§ Outside writers). `read(owner)` also answers `tasksKnown`: false while the list may be incomplete (a project file not read yet, or unreadable). `hideCompleted` is local per instance (transient UI, never persisted). |
+| List UI | `src/components/tasks/TaskListPanel.vue` | The whole task list markup: summary bar, hide-completed toggle, add-row, transition-group ordering, per-row pin/wish/title/detail/time/check/copy/delete. Presentational — takes `tasks`/`summary`/`hideCompleted`/`newTitle` as props, emits `edit` per keystroke, `commit` on blur, `update:newTitle` for the add row. |
+| Notes UI | `src/components/tasks/NotesField.vue` | The auto-growing notes textarea (`field-sizing: content`). Controlled: emits `update:modelValue` per keystroke and `commit` on blur, holds no text of its own. |
 | Badges | `src/components/tasks/TaskCountBadges.vue` | The two absolute-overlay count badges (pinned amber, open white) — shared by `TaskCell.vue` (project row) and `AppHeader.vue` (Global Note button). |
 
 Two data sources plug into the same factory:
 
-- **Project tasks** — `useProjectTaskCollection(projectRef)` in `src/composables/useProjectTasks.js`. Reads `project.tasks`/`project.notes`; persists through `applyTaskEdit(projectId, patch)`, which is id-scoped and host-resolved (only ever touches the one project it names).
-- **Global tasks** — `useGlobalTaskCollection()` in `src/composables/useGlobalNote.js`. Reads the mirrored `globalTasks`/`noteContent` refs; persists through `applyGlobalNoteEdit(patch)` (`src/store/noteStore.js`), which is a read-modify-write over `globalnote.json` — a field the caller doesn't include is left untouched on disk, never cleared.
+- **Project tasks** — `useProjectTaskCollection(projectRef)` in `src/composables/useProjectTasks.js`. Reads `projectNotesFor(id)` (`projectNotesStore.js`); persists through `applyTaskEdit(projectId, patch)`, which is id-scoped and host-resolved (only ever touches the one project it names).
+- **Global tasks** — `useGlobalTaskCollection()` in `src/composables/useGlobalNote.js`. Reads the mirrored `globalTasks`/`noteContent` refs; persists through `applyGlobalNoteEdit(patch)` (`src/store/noteStore.js`), the same patch contract over `globalnote.json`.
 
-**Why this matters for correctness (multi-entity regression guard, CLAUDE.md):** `useTaskCollection` never imports a store directly — it only ever sees the two functions passed in — so a bug in the Global Note wiring cannot reach a project's tasks, and vice versa. Each `apply` function is its own scoped persist funnel; there is no shared "clear everything" path.
+**Why this matters for correctness (multi-entity regression guard, CLAUDE.md):** `useTaskCollection` never imports a store directly — it only ever sees the functions passed in — so a bug in the Global Note wiring cannot reach a project's tasks, and vice versa. Each `apply` function is its own scoped persist funnel, and every patch names the tasks it changes by id, so a save cannot touch another task either; there is no shared "clear everything" path.
 
 ## Reached by
 
@@ -41,6 +41,7 @@ Two data sources plug into the same factory:
   - Active Pinned tasks first $\to$ Active Normal tasks $\to$ Active Wish tasks $\to$ Completed tasks at the bottom.
   - Within each group, tasks are sorted stably by `created_at` (insertion order) to prevent jumping around.
   - Reordering uses Vue `<transition-group>` and native CSS `transform` transitions to slide rows smoothly.
+- **Pin / Wish keep the task in view**: the toggle re-sorts the row (pinned first); the list then scrolls to it and the field of that row focused within the last 2 s (its title otherwise) takes focus again, so a just-opened task does not vanish from under the user.
 - **Fast Completion**: Pressing the Enter key while focused on a task's Title input instantly toggles its `done` status.
 - **Hide Completed**: A checkbox in the header allows hiding finished tasks. When toggled, completed items vanish instantly (`display: none` to avoid layout glitches) while the remaining items slide up smoothly.
 - **Badge Indicator**: The Tasks button on the project row displays a badge counting active tasks (todo + wish). The button and badge turn amber if any active task is pinned.
@@ -51,9 +52,29 @@ Two data sources plug into the same factory:
 
 In addition to individual tasks, a general **Project Notes** card is placed at the top of the task window. This notes card acts as a fast, zero-context-switching scratchpad for credentials, staging URLs, deploy commands, or other specific project configurations.
 
-- **Auto-save**: Edits inside the text box are automatically saved back to disk when the textarea loses focus or when editing completes (the `change` event fires).
-- **Auto-trim**: Leading and trailing whitespaces and empty newlines are automatically cleaned using `.trim()` upon save, keeping the layout clean and preventing blank rows from bloating database file records.
+- **Auto-save**: saved while typing, like every other field (§ Saving).
+- **Auto-trim**: Leading and trailing whitespaces and empty newlines are cleaned with `.trim()` on blur, for notes and task details the user typed in since the last blur (titles are not trimmed). A blur on a field nobody typed in writes nothing, so text another writer left with trailing whitespace is not rewritten.
 - **Native Autogrow Height**: Replaced heavy JS keypress height listeners with CSS native **`field-sizing: content;`** on both the project notes and task detail textareas. Textareas resize instantly and smoothly on macOS WebKit (Tauri) without scrollbars or layout shifts.
+
+---
+
+## Saving
+
+Nothing typed lives only in an input: every edit path — click outside, Esc, Close, switching project, a store refresh, hiding the window — keeps it. Root cause of the Global Note loss this replaced and the design record: `docs/research/notes-realtime-save-llm-api.md`.
+
+- **Drafts.** Each keystroke in a title, detail or notes field goes to a draft in `useTaskCollection.js`: one module-level map keyed by owner (`global` or a project id), field and task id. The field renders the draft, so nothing that replaces the store can reset what is on screen, and a closed dialog or another project's dialog keeps it.
+- **When it is written.** Within 400 ms of the first unsaved keystroke (`SAVE_DELAY_MS`, a fixed delay, not reset by further typing), at once on blur, on Close/Esc (`closeGlobalNote`, `closeTasksModal` call `flushDrafts`), and when the window closes (`App.vue` holds the close in `onCloseRequested` until `flushDrafts` settles, at most `CLOSE_FLUSH_MS` 2 s; needs `core:window:allow-destroy`). A draft ends when the store holds its text — the host's optimistic update right after the flush, the mirror on a companion — or when a read with `tasksKnown` no longer holds its task (deleted from outside; nothing is left to save it into, and `Saving...` clears).
+- **A failed write keeps the text** on screen (store or draft) and raises a Toast; the next keystroke or Close retries.
+- **Residual:** Cmd+Q and Dock Quit do not wait: macOS ends the app through `applicationWillTerminate`, which tao 0.35.3 does not let anyone delay, so text typed in the last 400 ms before them is not written. The add-row text is kept per owner in memory only, until submitted.
+- **Footer state (Global Note):** `Saving...` while a draft or a write is pending (`collection.unsaved`, `isGlobalNoteWriting()`), `Auto-saved` otherwise.
+
+## Outside writers
+
+`notes.json` has writers besides this app: the `akidevsync-notes` skill (`notes_cli.py`), AI agents editing the file, `git pull`, a push from another machine. `globalnote.json` has none today beyond this app and is treated the same way.
+
+- **A save never erases their work.** Every write is one entity-scoped patch `{ notes?, upsert?, remove? }`. Rust re-reads the file under its lock and merges (`merge_task_patch`, `src-tauri/src/project_notes.rs`, shared by `global_note.rs`): `remove` drops tasks by id; each `upsert` entry shallow-merges only the keys it carries into the task with its `id`, or is appended. A task the app never saw, and every key a patch did not carry, stay as they are on disk. The same field written from two places is last-write-wins, with git as the recovery path. Tests: `project_notes.rs` `a_task_edit_changes_only_that_task_and_keeps_tasks_another_writer_added`, `remove_drops_only_the_named_task_and_upsert_appends_a_new_id`.
+- **An open view picks up their work.** The host polls every 2 s (`NOTES_POLL_MS`, `App.vue`): `read_project_notes_mtimes` for every project and `read_global_note_mtime`, then re-reads only a file whose mtime changed (`pollProjectNotes`, `pollGlobalNote`). A read that changes nothing does not touch the store; a read that fails or does not parse (a half-written file) leaves the open view as it is, and the mtime is recorded only after a good read, so the next tick reads again. A field with a draft keeps showing it over the new content, the way an editor keeps an unsaved buffer; every other field shows the outside change. A missing or unreachable file reports mtime 0, so a remounted volume or a file the skill creates is picked up too.
+- **No watcher dependency.** `notify` is not in the tree; a 2 s `stat` per project is a few syscalls, and both mtime commands are host-only (not in `COMPANION_ALLOWED_COMMANDS`).
 
 ---
 
@@ -75,9 +96,9 @@ In addition to individual tasks, a general **Project Notes** card is placed at t
 }
 ```
 
-`about` and `schema` are rewritten on every write, so a hand-deleted value self-heals; `updated_at` is stamped by Rust and is the staleness fence (below). Every field carries `#[serde(default)]`, so a file written by a future version — or hand-trimmed to `{"notes":"x"}` — still loads.
+`about` and `schema` are rewritten on every write, so a hand-deleted value self-heals; `updated_at` is stamped by Rust on every write. Every field carries `#[serde(default)]`, so a file written by a future version — or hand-trimmed to `{"notes":"x"}` — still loads.
 
-**The read returns a STATUS, not a defaulted struct.** This is the load-bearing difference from `global_note.rs`, which may `unwrap_or_default()` a corrupt file because nothing else writes it and it lives in app data. Here the file sits in a git repo the user also edits and pulls over, on a path that may be an unmounted external volume, so "could not read it" is ordinary and recoverable:
+**The read returns a STATUS, not a defaulted struct.** `global_note.rs` needs no status: its file lives in app data, a corrupt one simply fails the read and the write. Here the file sits in a git repo the user also edits and pulls over, on a path that may be an unmounted external volume, so "could not read it" is ordinary and recoverable:
 
 | `status` | Means | Writable? |
 | :-- | :-- | :-- |
@@ -88,13 +109,13 @@ In addition to individual tasks, a general **Project Notes** card is placed at t
 
 Collapsing those four into "empty" is exactly the data-loss bug the type exists to prevent: the UI would show an empty note and then save that emptiness over the user's real one. `isProjectNotesWritable(id)` (`src/composables/useProjectNotes.js`) is the SINGLE predicate every read-only state in the UI reads — no component re-derives it. Not writable ⇒ `TaskCell` dims and drops its badges (never `0`, which would claim there are no tasks), the modal title gains the status as a suffix with the parse error in its tooltip, the notes field is `readonly` and the task controls are disabled — all on elements that already existed (Extreme Narrow).
 
-**Writes are read-modify-write under one global async mutex**, then `write_atomic` (temp + rename). `None` for a field means *leave what is on disk alone*, never *clear it* — so a `git pull` that changed `notes` survives a task-only write. Same-field races are last-write-wins but never silent: if the on-disk `updated_at` is newer than the caller's, the write still lands and reports `clobbered: true`, which raises a Toast pointing at git. No CRDT, no conflict UI — git is the recovery path.
+**Writes are read-modify-write under one global async mutex**, then `write_atomic` (temp + rename), with the entity-scoped patch of § Outside writers: `None` notes mean *leave what is on disk alone*, never *clear it*, and tasks change only by id. An `upsert` entry without a string `id` is refused before anything is written. The write returns the file as written, which the store re-seeds from. No CRDT, no conflict UI — git is the recovery path.
 
-**When the app re-reads the file.** Three moments trigger a fresh read from disk: app launch (`loadData`'s hydrate pass), the titlebar Refresh (`requestReloadConfig`, which runs the same `loadData`), and each time the Tasks dialog opens (`requestProjectNotesRefresh`, watched on `showTasksModal`/`tasksProject` in `ProjectTasksModal.vue`). So an external edit — a `git pull`, an agent editing the file directly — surfaces without restarting the app. The caveat is the clobber paragraph below: an edit made in the dialog while it still shows an older copy writes last-write-wins over that external change, with the `clobbered` toast as the only signal. Reopen the dialog (or hit Refresh) first to pick up the external edit before typing.
+**When the app re-reads the file.** App launch and the titlebar Refresh (`loadData`'s hydrate pass), each time the Tasks dialog opens (`requestProjectNotesRefresh`, watched on `showTasksModal`/`tasksProject` in `ProjectTasksModal.vue`), and whenever the 2 s poll sees its mtime change (§ Outside writers).
 
-**A late read must never land on top of an edit.** The read is `spawn_blocking` precisely because it can stall for tens of seconds on an unhealthy network mount, so this sequence is reachable: modal opens → refresh starts → user edits → `applyTaskEdit` writes and re-seeds → *then* the pre-edit read resolves. Applying it would revert the edit on screen and persist that reverted content on the next save — the 1.20.0 bug in a new place. So `projectNotesStore.js` keeps a **per-id generation counter**: every mutation bumps it, every async read captures it at start and drops its own result if it is no longer current. The same counter is why a `local_path` change sets the entry to `'unknown'` **synchronously** before kicking off the re-read — until that read lands, the old directory's entry would otherwise still answer `ok`/writable while `applyTaskEdit` already writes to the new path.
+**A late read must never land on top of an edit.** The read is `spawn_blocking` precisely because it can stall for tens of seconds on an unhealthy network mount, so this sequence is reachable: modal opens → refresh starts → user edits → `applyTaskEdit` writes and re-seeds → *then* the pre-edit read resolves. Applying it would revert the edit on screen and persist that reverted content on the next save — the 1.20.0 bug in a new place. So `projectNotesStore.js` keeps a **per-id generation counter**: every edit and every read bumps it when it is asked for; a read drops its result, and a write skips re-seeding the entry from the file it wrote, once the counter has moved past its own token. The same counter is why a `local_path` change sets the entry to `'unknown'` **synchronously** before kicking off the re-read — until that read lands, the old directory's entry would otherwise still answer `ok`/writable while `applyTaskEdit` already writes to the new path.
 
-Writes are additionally **serialised per project id** (`queueNotesWrite` in `remoteActions.js`), so the second of two rapid edits reads a `baseUpdatedAt` that already reflects the first. Without it, every fast second edit would report `clobbered` against our own previous write — a false "someone else changed this file" alarm, which is worse than none, since that toast is the only signal telling the user to go look at git. Rust's global mutex makes the *file* safe; this queue makes the caller's view of `updated_at` *truthful*. Different halves, neither replaces the other.
+Reads and writes of one project's file also share one **per-id queue** (`queueProjectNotesIo` in `projectNotesStore.js`; the queue and the counter come from `createKeyedIo`, `src/utils/keyedIo.js`, which `noteStore.js` uses too), so a read never lands between an edit's optimistic update and its write: a refresh queued after a write reads what that write put on disk, and a hydrate or poll batch waits out each id's queue before it reads. Rust's mutex makes the *file* safe; the queue and the counter keep the *store* from showing an older state than the one on screen.
 
 **One writer, one funnel.** `applyTaskEdit` (`src/store/remoteActions.js`) is the only call site of `write_project_notes`, including the migration. PERSIST-1 is unchanged: it is still an `action()`, so a phone's edit is dispatched as an intent and the whole body runs on the Mac. **That is the entire companion story** — reads reach a phone through the mirrored `src/store/projectNotesStore.js` (every `isRef` export of `src/store/*.js` is auto-mirrored), so no command was added to `COMPANION_ALLOWED_COMMANDS`. The refused-write guard runs *before* the store is mutated, or the UI would show a change that never reached disk and the next `broadcastFull()` would silently revert it — the exact shape of the 1.20.0 "task note reverts" bug.
 
@@ -113,30 +134,32 @@ so a cleared key is never re-materialized, not even by a stale companion array (
 
 ### Global tasks — `~/.aki/devsync/globalnote.json`
 
-Unchanged, and deliberately not moved: the Global Note is not project-scoped, so it has no repo to live in (`src-tauri/src/global_note.rs`).
+Deliberately not moved: the Global Note is not project-scoped, so it has no repo to live in (`src-tauri/src/global_note.rs`).
 
 ```rust
 pub struct GlobalNoteFile {
     #[serde(default)] pub content: String,
-    #[serde(default)] pub tasks: Vec<serde_json::Value>,  // opaque to Rust
+    #[serde(default)] pub tasks: Vec<serde_json::Value>,  // opaque to Rust except `id`
 }
 ```
 
-`tasks` is `serde_json::Value`, not a typed struct — Rust never inspects or validates task shape, for either data source; `src/utils/tasks.js` is the one owner of the task schema and its migrations. `write_global_note(content: Option<String>, tasks: Option<Vec<Value>>)` uses the same leave-`None`-alone read-modify-write contract as `write_project_notes`. Timestamps are generated on the frontend via `Date.now()`.
+`tasks` is `serde_json::Value`, not a typed struct — Rust reads only each task's `id`, the merge key, for either data source; `src/utils/tasks.js` is the one owner of the task schema and its migrations. `write_global_note(content, upsert, remove)` takes the same patch and the same `merge_task_patch` as `write_project_notes`, returns the file as written, and refuses a file that does not parse instead of replacing it; `read_global_note` fails on such a file too, so the open note keeps what it shows and no blank is ever saved over it (test: `global_note.rs` `a_note_file_that_does_not_parse_is_an_error_on_read_and_is_never_written_over`). `noteStore.js` runs its writes and re-reads through the same `createKeyedIo` queue and generation counter as the project side. Timestamps are generated on the frontend via `Date.now()`.
 
 ---
 
 ## Key files
 
-- `src/utils/tasks.js` - pure task functions (`normalizeTasks`, `sortTasks`, `summarize`, `makeTask`), shared by both data sources.
-- `src/composables/useTaskCollection.js` - the factory (`useTaskCollection({ read, apply })`).
+- `src/utils/tasks.js` - pure task functions (`normalizeTasks`, `sortTasks`, `summarize`, `makeTask`, `mergeTaskPatch`), shared by both data sources.
+- `src/utils/keyedIo.js` - `createKeyedIo()`: the per-key I/O queue and generation counter both note stores use.
+- `src/composables/useTaskCollection.js` - the factory (`useTaskCollection({ owner, read, apply })`), the shared drafts and `flushDrafts`. Test: `scripts/tests/task-drafts.test.mjs` (`node --test`).
 - `src/components/tasks/TaskListPanel.vue`, `NotesField.vue`, `TaskCountBadges.vue` - shared presentational components.
 - `src/composables/useProjectTasks.js` - `useProjectTaskCollection(projectRef)`, plus modal open/close state (`showTasksModal`, `tasksProject`).
-- `src/composables/useGlobalNote.js` - `useGlobalTaskCollection()`, plus `initGlobalNote`/`openGlobalNote`/`onNoteInput`.
-- `src/store/noteStore.js` - `noteContent`, `globalTasks` (mirrored), `applyGlobalNoteEdit` (the read-modify-write persist funnel).
-- `src-tauri/src/project_notes.rs` - the notes file: path, schema, tagged read status, locked read-modify-write, `read_project_notes` / `read_project_notes_map` / `write_project_notes`.
-- `src/store/projectNotesStore.js` - `projectNotes` (mirrored) + the three id-scoped accessors; the companion read path.
-- `src/composables/useProjectNotes.js` - hydrate/refresh, `isProjectNotesWritable`, `projectNotesFor`, `migrateLegacyProjectNotes`.
+- `src/composables/useGlobalNote.js` - `useGlobalTaskCollection()`, plus `initGlobalNote`/`openGlobalNote`/`closeGlobalNote`/`pollGlobalNote`.
+- `src/store/noteStore.js` - `noteContent`, `globalTasks` (mirrored), `applyGlobalNoteEdit` (the patch persist funnel), `reloadGlobalNote`.
+- `src-tauri/src/project_notes.rs` - the notes file: path, schema, tagged read status, locked read-modify-write, `merge_task_patch`, `read_project_notes` / `read_project_notes_map` / `read_project_notes_mtimes` / `write_project_notes`.
+- `src/App.vue` - starts the 2 s outside-writer poll on the host and flushes drafts when the window closes.
+- `src/store/projectNotesStore.js` - `projectNotes` (mirrored) + the three id-scoped accessors, the generation counter and `queueProjectNotesIo`; the companion read path.
+- `src/composables/useProjectNotes.js` - hydrate/refresh/`pollProjectNotes`, `isProjectNotesWritable`, `projectNotesFor`, `migrateLegacyProjectNotes`.
 - `src/store/remoteActions.js` - `applyTaskEdit` (the ONE writer) and `requestProjectNotesRefresh`; also `applyProjectConfig` (below).
 - **The four-owner settings/state split (`project.json`, `projects.json`, `state/`, and this file's own `notes.json`) is documented in full in `docs/arch/settings-and-state.md`** — sole-owner modules (`project_config.rs`, `sync_state.rs`), read-through/write-through wiring, the boot-time migration order, and the deprecated-field table. This file only lists the source paths below; read the arch doc for how they fit together.
 - `src-tauri/src/project_config.rs` (1.32.0) - `<local_path>/.akidevsync/project.json`, sole owner. `read_project_config` / `read_project_config_map` / `write_project_config` / `write_project_configs_if_missing` (the migration seed entry point).
@@ -144,7 +167,7 @@ pub struct GlobalNoteFile {
 - `src/composables/useProjectConfig.js` - besides the config-dialog/registry logic it already owned, also `hydrateProjectConfig`/`refreshProjectConfig` for `project.json`, `hydrateRemoteFromTargets`/`resolveHostSwitch` for `targets.<host>`, `hydrateLastSyncFromState` for sync outcomes, and `saveProjectsList`'s payload-stripping funnel. The save-permission check itself is `projectConfigPure.js::canSaveProjectConfig` (shared by the writer and the dialog's Save button).
 - `src-tauri/src/sync_state.rs` (1.32.0) - `~/.aki/devsync/state/<id>/<host>/{baseline.json,last_sync.json}`, sole owner. `read_baseline`/`write_baseline`, `write_last_sync`/`read_last_sync_all`, `delete_project_state`, and the boot-time migration.
 - `src-tauri/src/projects.rs` - the DEPRECATED `notes`/`tasks` `Option<serde_json::Value>` fields on `SyncProject` (the typed `ProjectTask` struct itself is gone); removal timing tracked in `docs/arch/settings-and-state.md`'s deprecated-field table, not a separate plan doc.
-- `src-tauri/src/global_note.rs` - `GlobalNoteFile`, `read_global_note`/`write_global_note` commands.
+- `src-tauri/src/global_note.rs` - `GlobalNoteFile`, `read_global_note`/`read_global_note_mtime`/`write_global_note` commands.
 - `src/components/TaskCell.vue` - project row's trigger button, using `TaskCountBadges`.
 - `src/components/modals/ProjectTasksModal.vue`, `GlobalNoteModal.vue` - the two modals, each just header/footer + `NotesField` + `TaskListPanel`.
 - `src/components/ProjectTable.vue` - `TASKS` column placement and layout.

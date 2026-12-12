@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+## [Unreleased]
+
+### Changed
+- **An open Notes or Tasks dialog shows outside changes within 2 seconds**, and keeps any text still being typed.
+
+### Fixed
+- **Notes and tasks save while you type, and nothing typed is lost on close**: Esc, Close, a click outside and switching projects all keep the text; it is written within half a second, on blur, on close and before the window closes; ⌘Q and Dock Quit do not wait, so text typed in the last half second before them can be lost. Previously a Global Note typed and then closed with Esc was lost.
+- **Saving a task no longer erases changes made outside the app**: each save changes only the task and fields edited; tasks and fields added by the notes skill, an agent or `git pull` stay on disk, for every other task in the file. A corrupt or half-written Global Note file is never overwritten, and an open note keeps showing its last good copy instead of going blank.
+- **Pinning or wishing a task keeps it focused and in view** after it moves to the top.
+
 ## [1.38.0] - 2026-11-25
 
 ### Added

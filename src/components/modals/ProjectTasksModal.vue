@@ -20,7 +20,8 @@
     <div class="modal-body scrollable" v-if="tasksProject">
       <NotesField
         :model-value="collection.notes.value"
-        @update:model-value="collection.setNotes"
+        @update:model-value="(text) => collection.edit('notes', '', text)"
+        @commit="collection.commit('notes', '')"
         label="Project Notes"
         :placeholder="writable
           ? 'Write general project notes, credentials, or context here...'
@@ -35,12 +36,14 @@
         :summary="collection.summary.value"
         :hide-completed="collection.hideCompleted.value"
         :disabled="!writable"
+        :new-title="collection.newTitle.value"
         @add="collection.addTask"
         @toggle="collection.toggleProp"
         @remove="collection.removeTask"
-        @update:title="collection.updateTitle"
-        @update:detail="collection.updateDetail"
+        @edit="collection.edit"
+        @commit="collection.commit"
         @update:hide-completed="(v) => (collection.hideCompleted.value = v)"
+        @update:new-title="(v) => (collection.newTitle.value = v)"
       />
     </div>
 

@@ -17,7 +17,7 @@ const ABOUT_URL: &str = "https://github.com/lacvietanh/aki-dev-sync";
 const SCHEMA_VERSION: u32 = 1;
 
 /// On-disk shape: serde(default) on every field lets forward-compatible or hand-trimmed files load without migration.
-/// tasks is opaque JSON Value (schema/migrations owned by frontend src/utils/tasks.js, Rust never inspects elements).
+/// tasks is opaque JSON Value (schema/migrations owned by frontend src/utils/tasks.js); Rust reads only each task's `id`, the key `merge_task_patch` merges on.
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 pub struct ProjectNotesFile {
     #[serde(default)]
@@ -28,7 +28,7 @@ pub struct ProjectNotesFile {
     pub notes: String,
     #[serde(default)]
     pub tasks: Vec<serde_json::Value>,
-    /// Timestamp (epoch ms) stamped by Rust at write time: staleness fence to detect clobbered edits.
+    /// Timestamp (epoch ms) stamped by Rust at write time.
     #[serde(default)]
     pub updated_at: u64,
 }
@@ -84,14 +84,6 @@ impl ProjectNotesRead {
             error: Some(e.to_string()),
         }
     }
-}
-
-#[derive(Serialize, Clone, Debug)]
-pub struct ProjectNotesWrite {
-    /// Final on-disk file content used by JS to re-seed its store.
-    pub file: ProjectNotesFile,
-    /// True if write replaced newer content (last-write-wins with explicit user notification).
-    pub clobbered: bool,
 }
 
 /// One entry of the boot-time batch read.
@@ -168,32 +160,100 @@ pub async fn read_project_notes_map(
     .map_err(|e| format!("read_project_notes_map task join error: {}", e))
 }
 
-/// Read-modify-write of notes file: None preserves disk fields (CLAUDE.md multi-entity guard); serialized via WRITE_LOCK.
-/// base_updated_at detects concurrent edits (last-write-wins with clobbered: true Toast alert).
+/// Last-modified time (epoch ns) of a file, 0 when it is missing or unreadable.
+pub(crate) fn file_mtime_ns(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0)
+}
+
+/// Each target's notes-file mtime, polled by the host to notice a write from outside the app (docs/feat/project-task-list.md § Outside writers).
+/// spawn_blocking for the same reason as the reads: `stat` on a stalled network mount blocks.
+#[tauri::command]
+pub async fn read_project_notes_mtimes(
+    targets: Vec<ProjectNotesTarget>,
+) -> Result<HashMap<String, u64>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        targets
+            .into_iter()
+            .map(|t| {
+                let mtime = match check_path(&t.local_path) {
+                    Ok(()) => file_mtime_ns(&notes_path(&t.local_path)),
+                    Err(_) => 0,
+                };
+                (t.id, mtime)
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("read_project_notes_mtimes task join error: {}", e))
+}
+
+/// Read-modify-write of one patch, serialized via WRITE_LOCK: `None` notes leave the disk text alone and tasks change only through `merge_task_patch` (CLAUDE.md multi-entity guard).
+/// Returns the file as written, which also carries every outside change the caller had not seen yet.
 #[tauri::command]
 pub async fn write_project_notes(
     local_path: String,
     notes: Option<String>,
-    tasks: Option<Vec<serde_json::Value>>,
-    base_updated_at: Option<u64>,
-) -> Result<ProjectNotesWrite, String> {
+    upsert: Option<Vec<serde_json::Value>>,
+    remove: Option<Vec<String>>,
+) -> Result<ProjectNotesFile, String> {
     static WRITE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = WRITE_LOCK.lock().await;
 
     tauri::async_runtime::spawn_blocking(move || {
-        write_blocking(&local_path, notes, tasks, base_updated_at)
+        write_blocking(
+            &local_path,
+            notes,
+            upsert.unwrap_or_default(),
+            &remove.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|e| format!("write_project_notes task join error: {}", e))?
+}
+
+fn task_id(task: &serde_json::Value) -> Option<&str> {
+    task.get("id")?.as_str()
+}
+
+/// The one merge rule for task patches, shared with global_note.rs and mirrored by `mergeTaskPatch` (src/utils/tasks.js): drop `remove` ids, shallow-merge each `upsert` by id or append it.
+pub(crate) fn merge_task_patch(
+    tasks: &mut Vec<serde_json::Value>,
+    upsert: Vec<serde_json::Value>,
+    remove: &[String],
+) -> Result<(), String> {
+    if upsert.iter().any(|t| task_id(t).is_none()) {
+        return Err("every task in a save needs a string id".into());
+    }
+    tasks.retain(|t| task_id(t).map_or(true, |id| !remove.iter().any(|r| r == id)));
+    for entry in upsert {
+        let existing = task_id(&entry)
+            .and_then(|id| tasks.iter().position(|t| task_id(t) == Some(id)));
+        match existing {
+            Some(i) => {
+                if let (Some(target), serde_json::Value::Object(fields)) =
+                    (tasks[i].as_object_mut(), entry)
+                {
+                    target.extend(fields);
+                }
+            }
+            None => tasks.push(entry),
+        }
+    }
+    Ok(())
 }
 
 /// Synchronous core of write: allows unit tests to execute shipped logic directly without tokio runtime dependency.
 fn write_blocking(
     local_path: &str,
     notes: Option<String>,
-    tasks: Option<Vec<serde_json::Value>>,
-    base_updated_at: Option<u64>,
-) -> Result<ProjectNotesWrite, String> {
+    upsert: Vec<serde_json::Value>,
+    remove: &[String],
+) -> Result<ProjectNotesFile, String> {
     check_path(local_path)?;
     // Refuse if not dir: prevents creating folders in empty mount stubs where notes would vanish on volume remount.
     if !Path::new(local_path).is_dir() {
@@ -223,17 +283,9 @@ fn write_blocking(
         }
     };
 
-    let clobbered = match base_updated_at {
-        Some(base) => file.updated_at > base,
-        // No base means the caller never read the file (first write of a session). Nothing was observed, so nothing can have been clobbered from the caller's point of view.
-        None => false,
-    };
-
+    merge_task_patch(&mut file.tasks, upsert, remove)?;
     if let Some(n) = notes {
         file.notes = n;
-    }
-    if let Some(t) = tasks {
-        file.tasks = t;
     }
     // Rewritten on every write, so a hand-deleted or hand-edited value self-heals.
     file.about = ABOUT_URL.to_string();
@@ -246,7 +298,7 @@ fn write_blocking(
     // Atomic (temp + rename): this is the user's own writing and, until they commit it, its only copy — a write torn by a crash or a full disk destroys it outright.
     crate::system::write_atomic(&path, &json)?;
 
-    Ok(ProjectNotesWrite { file, clobbered })
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -280,14 +332,19 @@ mod tests {
         fs::write(p, body).unwrap();
     }
 
-    /// Synchronous test wrapper for write_blocking.
-    fn write_sync(
-        local_path: &str,
-        notes: Option<String>,
-        tasks: Option<Vec<serde_json::Value>>,
-        base: Option<u64>,
-    ) -> Result<ProjectNotesWrite, String> {
-        write_blocking(local_path, notes, tasks, base)
+    fn write_notes(local_path: &str, notes: &str) -> Result<ProjectNotesFile, String> {
+        write_blocking(local_path, Some(notes.into()), vec![], &[])
+    }
+
+    fn titles(file: &ProjectNotesFile) -> Vec<(String, String)> {
+        file.tasks
+            .iter()
+            .map(|t| (t["id"].as_str().unwrap().to_string(), t["title"].as_str().unwrap_or("").to_string()))
+            .collect()
+    }
+
+    fn pair(id: &str, title: &str) -> (String, String) {
+        (id.to_string(), title.to_string())
     }
 
     #[test]
@@ -332,61 +389,83 @@ mod tests {
     #[test]
     fn write_preserves_the_field_it_was_not_given() {
         let d = Scratch::new("preserve");
-        write_sync(
+        write_blocking(
             &d.path(),
             Some("hello".into()),
-            Some(vec![serde_json::json!({"id":"a"})]),
-            None,
+            vec![serde_json::json!({"id":"a"})],
+            &[],
         )
         .unwrap();
         // A notes-only edit must leave `tasks` exactly as it was — `None` means "leave it alone", never "clear it".
-        let w = write_sync(&d.path(), Some("changed".into()), None, None).unwrap();
-        assert_eq!(w.file.notes, "changed");
-        assert_eq!(w.file.tasks.len(), 1);
+        let w = write_notes(&d.path(), "changed").unwrap();
+        assert_eq!(w.notes, "changed");
+        assert_eq!(w.tasks.len(), 1);
         // …and the reverse.
-        let w = write_sync(&d.path(), None, Some(vec![]), None).unwrap();
-        assert_eq!(w.file.notes, "changed");
-        assert!(w.file.tasks.is_empty());
+        let w = write_blocking(&d.path(), None, vec![], &["a".to_string()]).unwrap();
+        assert_eq!(w.notes, "changed");
+        assert!(w.tasks.is_empty());
+    }
+
+    #[test]
+    fn a_task_edit_changes_only_that_task_and_keeps_tasks_another_writer_added() {
+        let d = Scratch::new("entity");
+        // The app last read [a, b]; meanwhile the notes skill (or a push from another machine) appended c and retitled b, and the app's patch names only a.
+        write_raw(
+            &d,
+            r#"{"notes":"n","tasks":[{"id":"a","title":"A","pin":true},{"id":"b","title":"B from outside"},{"id":"c","title":"C"}]}"#,
+        );
+        let w = write_blocking(
+            &d.path(),
+            None,
+            vec![serde_json::json!({"id":"a","title":"A edited"})],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            titles(&w),
+            vec![pair("a", "A edited"), pair("b", "B from outside"), pair("c", "C")]
+        );
+        assert_eq!(w.tasks[0]["pin"], true, "keys the patch did not carry stay as they were");
+        assert_eq!(w.notes, "n");
+    }
+
+    #[test]
+    fn remove_drops_only_the_named_task_and_upsert_appends_a_new_id() {
+        let d = Scratch::new("remove");
+        write_raw(
+            &d,
+            r#"{"tasks":[{"id":"a","title":"A"},{"id":"b","title":"B"},{"id":"c","title":"C"}]}"#,
+        );
+        let w = write_blocking(
+            &d.path(),
+            None,
+            vec![serde_json::json!({"id":"d","title":"D"})],
+            &["b".to_string()],
+        )
+        .unwrap();
+        assert_eq!(
+            titles(&w),
+            vec![pair("a", "A"), pair("c", "C"), pair("d", "D")]
+        );
+    }
+
+    #[test]
+    fn a_task_without_a_string_id_is_refused_and_the_file_is_untouched() {
+        let d = Scratch::new("noid");
+        let body = r#"{"tasks":[{"id":"a","title":"A"}]}"#;
+        write_raw(&d, body);
+        assert!(write_blocking(&d.path(), None, vec![serde_json::json!({"title":"no id"})], &[]).is_err());
+        assert_eq!(fs::read_to_string(notes_path(&d.path())).unwrap(), body);
     }
 
     #[test]
     fn write_rewrites_about_and_schema_even_if_hand_deleted() {
         let d = Scratch::new("about");
         write_raw(&d, r#"{"notes":"kept","tasks":[]}"#);
-        let w = write_sync(&d.path(), Some("kept".into()), None, None).unwrap();
-        assert_eq!(w.file.about, ABOUT_URL);
-        assert_eq!(w.file.schema, SCHEMA_VERSION);
-        assert!(w.file.updated_at > 0);
-    }
-
-    #[test]
-    fn write_reports_clobbered_when_the_disk_is_newer_than_the_caller_read() {
-        let d = Scratch::new("clobber");
-        let first = write_sync(&d.path(), Some("v1".into()), None, None).unwrap();
-        // Caller read v1, then someone else (a git pull, the other screen) wrote v2.
-        write_raw(
-            &d,
-            &format!(
-                r#"{{"notes":"v2","updated_at":{}}}"#,
-                first.file.updated_at + 5000
-            ),
-        );
-        let w = write_sync(
-            &d.path(),
-            Some("v3".into()),
-            None,
-            Some(first.file.updated_at),
-        )
-        .unwrap();
-        assert!(w.clobbered, "a write over newer content must say so");
-        assert_eq!(
-            w.file.notes, "v3",
-            "last-write-wins is the chosen policy, not refusal"
-        );
-
-        // A caller whose base IS current is not clobbering anything.
-        let w2 = write_sync(&d.path(), Some("v4".into()), None, Some(w.file.updated_at)).unwrap();
-        assert!(!w2.clobbered);
+        let w = write_notes(&d.path(), "kept").unwrap();
+        assert_eq!(w.about, ABOUT_URL);
+        assert_eq!(w.schema, SCHEMA_VERSION);
+        assert!(w.updated_at > 0);
     }
 
     #[test]
@@ -394,7 +473,7 @@ mod tests {
         let d = Scratch::new("refuse");
         let body = "<<<<<<< HEAD\n{}\n";
         write_raw(&d, body);
-        assert!(write_sync(&d.path(), Some("new".into()), None, None).is_err());
+        assert!(write_notes(&d.path(), "new").is_err());
         // The bytes must be untouched: for the realistic cause (conflict markers) an overwrite destroys BOTH sides of the user's edit.
         assert_eq!(fs::read_to_string(notes_path(&d.path())).unwrap(), body);
     }
@@ -402,13 +481,7 @@ mod tests {
     #[test]
     fn write_refuses_a_directory_that_is_not_there() {
         // Creating it would materialise the notes inside an empty mount stub, where they vanish the moment the real volume comes back.
-        assert!(write_sync(
-            "/definitely/not/a/real/mount/point",
-            Some("x".into()),
-            None,
-            None
-        )
-        .is_err());
+        assert!(write_notes("/definitely/not/a/real/mount/point", "x").is_err());
     }
 
     #[test]
@@ -417,6 +490,6 @@ mod tests {
             read_blocking("/tmp/../etc").status,
             ProjectNotesStatus::Unavailable
         );
-        assert!(write_sync("/tmp/../etc", Some("x".into()), None, None).is_err());
+        assert!(write_notes("/tmp/../etc", "x").is_err());
     }
 }

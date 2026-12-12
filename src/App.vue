@@ -35,6 +35,7 @@
 
 <script setup>
 import { onMounted } from 'vue';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from './utils/tauri';
 import AppHeader from './components/AppHeader.vue';
 import AgentUsageSection from './components/AgentUsageSection.vue';
@@ -52,12 +53,14 @@ import PairingGate from './components/PairingGate.vue';
 
 import { useProjects } from './composables/useProjects';
 import { useSsh } from './composables/useSsh';
-import { initGlobalNote } from './composables/useGlobalNote';
+import { initGlobalNote, pollGlobalNote } from './composables/useGlobalNote';
+import { pollProjectNotes } from './composables/useProjectNotes';
+import { flushDrafts } from './composables/useTaskCollection';
 import { initTerminalTabs } from './composables/useTerminalTabs';
 import { refreshClaudeMode } from './store/claudeModeStore';
-import { loadProjectIconsMap } from './store/projectStore';
+import { loadProjectIconsMap, projects } from './store/projectStore';
 import { initRemote } from './services';
-import { onHostBoot } from './utils/scheduler';
+import { onHostBoot, hostInterval } from './utils/scheduler';
 import { useCompanionPairing } from './composables/useCompanionPairing';
 import { useVisualViewportHeight } from './composables/useVisualViewportHeight';
 import { rightDockActive } from './composables/useRightDockLayout';
@@ -69,6 +72,10 @@ const { loadData } = useProjects();
 const { sshHosts } = useSsh();
 
 const LEGACY_BASELINE_CLEANUP_KEY = 'aki-legacy-baseline-cleanup-v1';
+// How soon an outside write to a notes file shows up (docs/feat/project-task-list.md § Outside writers).
+const NOTES_POLL_MS = 2000;
+// Longest a window close waits for typed text still inside the save delay to be written.
+const CLOSE_FLUSH_MS = 2000;
 
 onMounted(() => {
   // Remote-control bring-up (docs/plan/done/remote-control.md §1); must run before boot producers.
@@ -81,6 +88,16 @@ onMounted(() => {
     initTerminalTabs();
     refreshClaudeMode();
     loadProjectIconsMap();
+    hostInterval(() => {
+      pollGlobalNote();
+      pollProjectNotes(projects.value);
+    }, NOTES_POLL_MS);
+    // The window closes once this resolves, so a save that fails or hangs must not keep it open (docs/feat/project-task-list.md § Saving).
+    getCurrentWindow().onCloseRequested(async () => {
+      try {
+        await Promise.race([flushDrafts(), new Promise((resolve) => setTimeout(resolve, CLOSE_FLUSH_MS))]);
+      } catch (_) {}
+    });
 
     if (localStorage.getItem(LEGACY_BASELINE_CLEANUP_KEY) !== 'true') {
       invoke('cleanup_legacy_baselines')

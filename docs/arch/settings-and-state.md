@@ -1,6 +1,6 @@
 # Settings and state — four owners, four files
 
-> updated 2026-10-20 · v1.33.1
+> updated 2026-12-12 · v1.38.0
 
 Decision record and field-by-field reasoning: `docs/research/akidevsync-project-config-scope-2.md`.
 Execution plan and checklist: `docs/plan/done/settings-and-state-layout.md` (see its § Amendments for the 1.32.0 `remote_path` correction below). This doc is the current-state summary the two of them point at — read them for *why*, this for *what's true now*.
@@ -11,7 +11,7 @@ A debug build keeps all of `~/.aki/devsync` in `~/.aki/devsync-dev` instead, see
 
 | # | File | Scope | Sole-owner module | What lives there |
 |---|---|---|---|---|
-| 1 | `<local_path>/.akidevsync/notes.json` | travels with the project | `project_notes.rs` | per-project tasks/notes (unchanged since 1.22.0) |
+| 1 | `<local_path>/.akidevsync/notes.json` | travels with the project | `project_notes.rs` | per-project tasks/notes; also written by the `akidevsync-notes` skill and agents, so every app write is an id-scoped patch merged into the file on disk, and the host re-reads it when its mtime changes (`docs/feat/project-task-list.md` § Outside writers) |
 | 2 | `<local_path>/.akidevsync/project.json` | travels with the project | `project_config.rs` | `name`, `production_url`, `pull_excludes`, `push_excludes`, `commands.{dev,build}` |
 | 3 | `~/.aki/devsync/projects.json` | this machine only | `projects.rs` | registry: `id`, `local_path`, `order`, `disabled`, `dry_run`, `delete_on_*`, `remote_host`, `remote_path` (fixed across every host, 1.32.0), `targets.<host>.hooks` |
 | 4 | `~/.aki/devsync/state/<project_id>/<host>/{baseline.json,last_sync.json}` | this machine only, per (project, host) | `sync_state.rs` | sync baseline (+ the `remote_path` it was recorded against) and the most recent sync outcome |

@@ -7,8 +7,9 @@
          not be read this field may still hold the user's unsaved words, and that is the moment they
          most need to be able to copy them out. -->
     <textarea
-      v-model="local"
-      @change="handleChange"
+      :value="modelValue"
+      @input="handleInput"
+      @blur="handleBlur"
       class="project-notes-textarea"
       :placeholder="placeholder"
       :maxlength="maxlength"
@@ -19,7 +20,6 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
 import { NOTES_MAX } from '../../constants/taskLimits'
 
 const props = defineProps({
@@ -30,24 +30,16 @@ const props = defineProps({
   label: { type: String, default: 'Notes' },
   readonly: { type: Boolean, default: false },
 })
-const emit = defineEmits(['update:modelValue'])
+// Controlled: keystrokes emit `update:modelValue`, blur emits `commit`; the draft lives in useTaskCollection.js, never only here.
+const emit = defineEmits(['update:modelValue', 'commit'])
 
-// Local copy so every keystroke feels instant without persisting on every keystroke — only
-// @change (blur / explicit commit) emits, matching the original handleNotesChange semantics
-// exactly (trim, then persist).
-const local = ref(props.modelValue || '')
-watch(
-  () => props.modelValue,
-  (v) => {
-    local.value = v || ''
-  }
-)
+// Backstop for `readonly`: the attribute stops typing, but a paste-via-menu or an automation can still fire an event. Emitting then would push an edit the store is going to refuse anyway.
+function handleInput(e) {
+  if (!props.readonly) emit('update:modelValue', e.target.value)
+}
 
-function handleChange() {
-  // Backstop for `readonly`: the attribute stops typing, but a paste-via-menu or an automation can still fire `change`. Emitting then would push an edit the store is going to refuse anyway.
-  if (props.readonly) return
-  local.value = (local.value || '').trim()
-  emit('update:modelValue', local.value)
+function handleBlur() {
+  if (!props.readonly) emit('commit')
 }
 </script>
 

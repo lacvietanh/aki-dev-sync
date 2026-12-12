@@ -7,6 +7,7 @@ import {
   getProjectNotesEntry,
   bumpProjectNotesGeneration,
   isCurrentProjectNotesGeneration,
+  queueProjectNotesIo,
 } from '../store/projectNotesStore'
 
 /** Flattens Rust `ProjectNotesRead` into store entry; non-ok status yields safe empty content. */
@@ -34,45 +35,90 @@ export function projectNotesFor(id) {
   return { notes: e.notes, tasks: e.tasks }
 }
 
-/** Boot hydrate: single read_project_notes_map round-trip for all projects rather than N. */
-export async function hydrateProjectNotes(projectList) {
-  const targets = (projectList || [])
+function sameEntry(a, b) {
+  return (
+    a.status === b.status &&
+    a.notes === b.notes &&
+    a.updated_at === b.updated_at &&
+    a.error === b.error &&
+    JSON.stringify(a.tasks) === JSON.stringify(b.tasks)
+  )
+}
+
+// Lands a read unless an edit or a newer read came after it, and only when it changes something: every entry write re-renders every task view and mirrors to the companion.
+function landRead(id, token, entry) {
+  if (!isCurrentProjectNotesGeneration(id, token)) return
+  if (!sameEntry(getProjectNotesEntry(id), entry)) setProjectNotesEntry(id, entry)
+}
+
+function notesTargets(projectList) {
+  return (projectList || [])
     .filter((p) => p?.id && p?.local_path)
     .map((p) => ({ id: p.id, local_path: p.local_path }))
-  if (targets.length === 0) return
+}
+
+/** Boot hydrate: single read_project_notes_map round-trip for all projects rather than N. Resolves false when the batch read failed. */
+export async function hydrateProjectNotes(projectList) {
+  const targets = notesTargets(projectList)
+  if (targets.length === 0) return true
   // Same staleness guard as single read below, one token per id against in-flight race.
   const tokens = new Map(targets.map((t) => [t.id, bumpProjectNotesGeneration(t.id)]))
+  // Waits out every read and write already queued, so the batch sees what they wrote.
+  await Promise.all(targets.map((t) => queueProjectNotesIo(t.id, () => {})))
   try {
     const map = await invoke('read_project_notes_map', { targets })
-    for (const [id, read] of Object.entries(map || {})) {
-      if (!isCurrentProjectNotesGeneration(id, tokens.get(id))) continue
-      setProjectNotesEntry(id, toEntry(read))
-    }
+    for (const [id, read] of Object.entries(map || {})) landRead(id, tokens.get(id), toEntry(read))
+    return true
   } catch (e) {
     // Failed batch does not mark projects unavailable to avoid false read-only state; entries stay unknown.
     console.error('[projectNotes] hydrate failed', e)
+    return false
   }
 }
 
 /** Re-read ONE project on modal open or local_path change; scoped to id (multi-entity guard). */
-export async function refreshProjectNotes(id, localPath) {
+export function refreshProjectNotes(id, localPath) {
   if (!id || !localPath) return
   // Discard stale read resolving after an edit to prevent reverting UI and overwriting content.
   const token = bumpProjectNotesGeneration(id)
+  return queueProjectNotesIo(id, async () => {
+    try {
+      const read = await invoke('read_project_notes', { localPath })
+      landRead(id, token, toEntry(read))
+    } catch (e) {
+      // Single failed read marks entry unavailable so UI goes read-only instead of saving unreadable state.
+      console.error('[projectNotes] refresh failed', e)
+      if (!isCurrentProjectNotesGeneration(id, token)) return
+      // Merge over existing entry so transient IPC error preserves displayed notes while marking unavailable.
+      setProjectNotesEntry(id, {
+        ...getProjectNotesEntry(id),
+        status: 'unavailable',
+        error: String(e?.message || e),
+      })
+    }
+  })
+}
+
+// Host poll (App.vue): re-reads a project whose notes file changed on disk (docs/feat/project-task-list.md § Outside writers).
+const seenMtimes = new Map()
+let polling = false
+
+export async function pollProjectNotes(projectList) {
+  // A stalled network mount must not stack one more batch every tick.
+  if (polling) return
+  polling = true
   try {
-    const read = await invoke('read_project_notes', { localPath })
-    if (!isCurrentProjectNotesGeneration(id, token)) return
-    setProjectNotesEntry(id, toEntry(read))
+    const targets = notesTargets(projectList)
+    if (targets.length === 0) return
+    const mtimes = await invoke('read_project_notes_mtimes', { targets })
+    const changed = targets.filter((t) => seenMtimes.get(t.id) !== mtimes[t.id])
+    if (changed.length === 0) return
+    // Recorded only once the read succeeded, so a failed read is retried on the next tick.
+    if (await hydrateProjectNotes(changed)) for (const t of changed) seenMtimes.set(t.id, mtimes[t.id])
   } catch (e) {
-    // Single failed read marks entry unavailable so UI goes read-only instead of saving unreadable state.
-    console.error('[projectNotes] refresh failed', e)
-    if (!isCurrentProjectNotesGeneration(id, token)) return
-    // Merge over existing entry so transient IPC error preserves displayed notes while marking unavailable.
-    setProjectNotesEntry(id, {
-      ...getProjectNotesEntry(id),
-      status: 'unavailable',
-      error: String(e?.message || e),
-    })
+    console.error('[projectNotes] poll failed', e)
+  } finally {
+    polling = false
   }
 }
 
@@ -109,7 +155,7 @@ export async function migrateLegacyProjectNotes(projectList) {
 
     // Dynamic import avoids cycle; applyTaskEdit maintains the single-writer funnel (PERSIST-1).
     const { applyTaskEdit } = await import('../store/remoteActions')
-    const res = await applyTaskEdit(p.id, { notes: legacyNotes, tasks: legacyTasks })
+    const res = await applyTaskEdit(p.id, { notes: legacyNotes, upsert: legacyTasks })
     // Delete legacy fields only after write succeeds; failed writes keep legacy copy intact.
     if (res) {
       delete p.tasks

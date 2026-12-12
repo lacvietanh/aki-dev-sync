@@ -18,7 +18,8 @@
 
     <div class="task-add-row mb-3">
       <input
-        v-model="newTitle"
+        :value="newTitle"
+        @input="$emit('update:newTitle', $event.target.value)"
         @keyup.enter="submitNew"
         type="text"
         class="task-add-input"
@@ -42,14 +43,17 @@
         <div
           v-for="task in tasks"
           :key="task.id"
+          :ref="(el) => setRowEl(task.id, el)"
           class="task-item-row"
           :class="[{ 'is-done': task.done, 'has-detail': !!task.detail }]"
+          @focusin="rememberFocus(task.id, $event)"
+          @focusout="rememberFocus(task.id, $event)"
         >
           <div class="task-states-left">
             <button
               class="task-state-icon-btn pin-btn"
               :class="{ 'is-active': task.pin }"
-              @click="$emit('toggle', task, 'pin')"
+              @click="toggleAndFollow(task, 'pin')"
               :disabled="disabled || task.done"
               title="Pin to top"
             >
@@ -59,7 +63,7 @@
             <button
               class="task-state-icon-btn wish-btn"
               :class="{ 'is-active': task.wish }"
-              @click="$emit('toggle', task, 'wish')"
+              @click="toggleAndFollow(task, 'wish')"
               :disabled="disabled || task.done"
               title="Mark as wish (do it later)"
             >
@@ -69,18 +73,21 @@
 
           <div class="task-info">
             <input
-              v-model="task.title"
-              @change="$emit('update:title', task, task.title)"
+              :value="task.title"
+              @input="$emit('edit', 'title', task.id, $event.target.value)"
+              @blur="$emit('commit', 'title', task.id)"
               @keyup.enter="$emit('toggle', task, 'done')"
+              data-field="title"
               type="text"
               class="task-title-input"
               :maxlength="TASK_TITLE_MAX"
               :disabled="disabled || task.done"
             />
             <textarea
-              :ref="(el) => setDetailEl(task.id, el)"
-              v-model="task.detail"
-              @change="$emit('update:detail', task, task.detail)"
+              :value="task.detail"
+              @input="$emit('edit', 'detail', task.id, $event.target.value)"
+              @blur="$emit('commit', 'detail', task.id)"
+              data-field="detail"
               class="task-detail-textarea"
               placeholder="Add detail description..."
               :maxlength="TASK_DETAIL_MAX"
@@ -129,20 +136,22 @@ const props = defineProps({
   hideCompleted: { type: Boolean, default: false },
   // Read-only when notes file is unreadable; copy action stays enabled so user can still export text.
   disabled: { type: Boolean, default: false },
+  // Add-row text, owned by the collection so it survives a close or a switch.
+  newTitle: { type: String, default: '' },
 })
 
-const emit = defineEmits(['add', 'toggle', 'remove', 'update:title', 'update:detail', 'update:hideCompleted'])
+// `edit` (field, taskId, text) on every keystroke and `commit` (field, taskId) on blur; the collection saves them (useTaskCollection.js).
+const emit = defineEmits(['add', 'toggle', 'remove', 'edit', 'commit', 'update:hideCompleted', 'update:newTitle'])
 
-const newTitle = ref('')
 const copiedTaskId = ref(null)
 
 function submitNew() {
   // Backstop for the disabled input: `@keyup.enter` still fires on some IME/automation paths.
   if (props.disabled) return
-  const text = newTitle.value.trim()
+  const text = props.newTitle.trim()
   if (!text) return
+  addedAt = Date.now()
   emit('add', text)
-  newTitle.value = ''
 }
 
 // utils/clipboard.js, not `navigator.clipboard` directly: the companion is a non-secure context where that API does not exist, so this button was silently dead on the phone.
@@ -170,24 +179,63 @@ function timeAgo(ts) {
 }
 
 // Scoped template refs prevent document query collisions across multiple TaskListPanel instances.
-const detailEls = new Map()
-function setDetailEl(taskId, el) {
-  if (el) detailEls.set(taskId, el)
-  else detailEls.delete(taskId)
+const rowEls = new Map()
+function setRowEl(taskId, el) {
+  if (el) rowEls.set(taskId, el)
+  else rowEls.delete(taskId)
+}
+const fieldEl = (taskId, field) => rowEls.get(taskId)?.querySelector(`[data-field="${field}"]`)
+
+// Pin and wish re-sort the list: keep the toggled task in view and focused so it does not vanish from under the user.
+const FOLLOW_WINDOW_MS = 2000
+let lastFocus = null
+let follow = null
+
+function rememberFocus(taskId, e) {
+  const field = e.target.dataset?.field
+  if (field) lastFocus = { taskId, field, at: Date.now() }
 }
 
-// Focus and scroll to the newest task's detail field when a task is added.
+function toggleAndFollow(task, prop) {
+  const recent = lastFocus?.taskId === task.id && Date.now() - lastFocus.at < FOLLOW_WINDOW_MS
+  const field = recent ? lastFocus.field : 'title'
+  follow = { taskId: task.id, field, until: Date.now() + FOLLOW_WINDOW_MS }
+  emit('toggle', task, prop)
+}
+
+watch(
+  () => props.tasks,
+  () => {
+    if (!follow) return
+    const { taskId, field, until } = follow
+    follow = null
+    const row = rowEls.get(taskId)
+    if (!row || Date.now() > until) return
+    const list = row.parentElement
+    // offsetTop, not getBoundingClientRect: the list's move transition still offsets the row visually.
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop
+    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight
+    }
+    fieldEl(taskId, field)?.focus({ preventScroll: true })
+  },
+  { flush: 'post' }
+)
+
+// Focus and scroll to the newest task's detail field when a task is added here; a task an outside writer added, or one landing long after a refused add, must not steal focus.
+let addedAt = 0
 watch(
   () => props.tasks.length,
   (newLen, oldLen) => {
-    if (newLen <= (oldLen || 0)) return
+    if (Date.now() - addedAt > FOLLOW_WINDOW_MS || newLen <= (oldLen || 0)) return
+    addedAt = 0
     nextTick(() => {
       const newest = props.tasks.reduce(
         (a, b) => (!a || (b.created_at || 0) > (a.created_at || 0) ? b : a),
         null
       )
       if (!newest) return
-      const el = detailEls.get(newest.id)
+      const el = fieldEl(newest.id, 'detail')
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
         el.focus()

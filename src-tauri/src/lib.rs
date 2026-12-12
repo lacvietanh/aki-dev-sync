@@ -138,10 +138,12 @@ pub fn run() {
             system::describe_terminal_sessions,
             // global note
             global_note::read_global_note,
+            global_note::read_global_note_mtime,
             global_note::write_global_note,
             // per-project tasks & notes, stored in the repo (docs/plan/done/1.22.0-notes-json-ssot.md)
             project_notes::read_project_notes,
             project_notes::read_project_notes_map,
+            project_notes::read_project_notes_mtimes,
             project_notes::write_project_notes,
             // per-project settings, stored in the repo (docs/plan/done/settings-and-state-layout.md)
             project_config::read_project_config,
