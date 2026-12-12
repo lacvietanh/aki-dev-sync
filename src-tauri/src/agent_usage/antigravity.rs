@@ -142,7 +142,7 @@ mod tests {
     fn run_probe(name: &str, frames: &[(&str, &str, u64)]) -> (bool, String) {
         use std::io::Write;
         use std::os::unix::fs::PermissionsExt;
-        let home = std::env::temp_dir().join(format!("aki-ag-probe-test/{}", name));
+        let home = std::env::temp_dir().join(format!("aki-ag-probe-test-{}", name));
         let _ = std::fs::remove_dir_all(&home);
         let dir = home.join(".gemini/antigravity-cli/rate-limits");
         let bin = home.join("bin");

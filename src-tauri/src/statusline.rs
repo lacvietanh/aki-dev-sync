@@ -2152,15 +2152,29 @@ EOF
 
     // ---- P0-3: transactional installer -------------------------------------------------------
 
-    /// Runs an installer script in a private temp home; returns (exit_success, home_path).
-    fn run_installer(
-        label: &str,
-        script: &str,
-        files: &[(&str, &str)],
-    ) -> (bool, std::path::PathBuf) {
-        let home =
-            std::env::temp_dir().join(format!("aki-installer-test/{}", label.replace('/', "_")));
+    /// A test's private HOME, removed when the test ends, pass or fail.
+    struct InstallerHome(std::path::PathBuf);
+    impl std::ops::Deref for InstallerHome {
+        type Target = std::path::Path;
+        fn deref(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+    impl Drop for InstallerHome {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Runs an installer script in a private temp home; returns (exit_success, home).
+    fn run_installer(label: &str, script: &str, files: &[(&str, &str)]) -> (bool, InstallerHome) {
+        let home = std::env::temp_dir().join(format!(
+            "aki-installer-test-{}-{}",
+            label.replace('/', "_"),
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&home);
+        let guard = InstallerHome(home.clone());
         std::fs::create_dir_all(&home).unwrap();
         for (rel, contents) in files {
             let p = home.join(rel);
@@ -2178,7 +2192,7 @@ EOF
             .output()
             .unwrap()
             .status;
-        (status.success(), home)
+        (status.success(), guard)
     }
 
     fn jq_present() -> bool {
