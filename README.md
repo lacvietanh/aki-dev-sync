@@ -1,38 +1,33 @@
 # Aki Dev Sync 🚀
 
-> macOS app (tauri v2) for my workflow: rsync code between local-remote. Antigravity IDE for local with .git source-of-truth, ClaudeCode on remote with shared Claude MAX plan. Live monitor Local AG & remote CC quota limit
+> You keep git on your Mac but run an AI coding agent on a stronger machine over SSH, so code has to move back and forth: by hand, or through commits made only to move files.
+
+**Aki Dev Sync** is a free macOS app, no account needed, that makes that move one click: it pushes your project to the SSH box, pulls the agent's changes back to your Mac, which stays the git source of truth, for you to review and commit, and shows the agent's real usage limits. It is built for a solo developer who codes on a Mac and runs Claude Code or Antigravity on a remote box. The same PUSH and PULL also fit heavy builds on a server, code kept on your own server when the work machine is locked down, and moving between devices without junk commits. If all your work happens on one machine, you don't need it.
+
+- **One-click PUSH and PULL** over rsync and SSH, `.git/` included so the agent sees the full history. Both buttons light up with file counts when the two sides differ.
+- **Real agent quota, not estimates**: Claude Code's 5-hour and 7-day limits on this Mac or any SSH host, and Antigravity's quota, read from each tool's own data.
+- **Dry run and confirmations**: a new project starts in dry run, and the first real sync to a new host asks first. PUSH never deletes on the remote unless you turn on Mirror; PULL mirrors by default and stops to ask before it deletes a local file or overwrites a newer local copy.
+- **Your agent's terminal inside the app**: a real shell per project, and one click to open the project in Finder, VS Code, Antigravity or an SSH session.
+
+## 🏁 Quick start
+
+**You need** a Mac (Apple Silicon or Intel) and a remote machine that has `rsync`, is listed as a `Host` in your `~/.ssh/config` (the app can edit that file: ☰ → **Edit SSH Config (Local)**), and lets you `ssh` in with a key, without a password prompt.
+
+1. **Install.** Download the `.dmg` from the [latest release](https://github.com/lacvietanh/aki-dev-sync/releases/latest), open it and double-click **RUN BETA**: it runs in a Terminal window and opens the app when it is done ([what it does](#-about-run-beta)). If macOS blocks it: System Settings → Privacy & Security → **Open Anyway**, then double-click it again.
+2. **Add a project.** Click **+ NEW** above the project list (the empty list also shows **Add Project**) and pick your project folder. In the dialog, choose the **Remote Host** and set **Remote Destination Directory** to a folder of its own, such as `~/code/my-app` (it is created on the first push). Save.
+3. **Push, then pull.** The new row starts with **DRY** on, so **PUSH** only lists the files it would send. Switch DRY off and press **PUSH** again; the first transfer to a host asks you to confirm it. Run your agent in that folder (the row's **OPEN** menu opens an SSH terminal there), and when it changes files, **PULL** lights up: pull, review the diff, commit on your Mac.
+
+PULL mirrors the remote by default, so it can delete local files the remote no longer has. It stops and asks you to type the project name only when it would delete a local file, overwrite a local file that is the same age as or newer than the remote copy, or cannot check which files are at risk; otherwise it pulls without asking. One exception: a `REPORT.html` left unchanged since the last sync is deleted without asking. `.git/` is pushed but never pulled back. To stop mirroring, untick **PULL with `--delete`** in the project's settings.
 
 <img width="2560" height="1440" alt="Aki Dev Sync overview: push from your Mac, Claude Code works on the SSH box, pull the changes, review and commit" src="dev/html-render/overview.jpg" />
 
-## 🧭 The Model: Local ↔ Remote
+## 🔐 About RUN BETA
 
-Aki Dev Sync solves one problem: keeping a **split development environment** in sync. You code on one machine and let an AI agent work on another - without committing noise to Git just to move files around.
+The app is not signed with an Apple Developer ID, so RUN BETA ([source](scripts/installer/RUN%20BETA.command)) gives it a stable local signature instead: the folder access you allow once survives every update. It uses only tools that ship with macOS. On the first run it creates a self-signed code-signing certificate named `Aki Dev Sync Dev` in your login keychain; each run signs a copy of the app with it, installs it to `/Applications` (or `~/Applications` when `/Applications` is not writable), clears the download quarantine flag and opens it. If the app is running, RUN BETA quits it first, which also closes its in-app terminals. The certificate's private key is made on your Mac and never leaves it, but it is imported with `security import -A`, which lets any app on your Mac use that key without asking you. To update, open the new `.dmg` and run RUN BETA again. `README.png` in the `.dmg` shows these steps as pictures.
 
-```
-                       PUSH  ───────────────►
-   ┌───────────────────────┐         ┌───────────────────────┐
-   │   LOCAL                │         │   REMOTE               │
-   │   Source of Truth      │         │   AI Workspace         │
-   │   • Git history        │         │   • Claude Code / MAX  │
-   │   • Antigravity IDE    │         │   • Heavy builds / GPU │
-   └───────────────────────┘         └───────────────────────┘
-                       ◄───────────────  PULL
-```
+**What it leaves on your machines**, should you want to remove it: the app, the `Aki Dev Sync Dev` certificate in your login keychain, its data in `~/.aki/devsync/`, a `.akidevsync/` folder in each project (tasks, notes, project settings), and, on each machine where you watch Claude Code quota, a small block in `~/.claude/statusline-command.sh` plus `rate-limits-cache.json` and `auth-cache.json` beside it. Tools you apply yourself (Statusline Customizer, Pre-allow AGY Commands) write where their rows below say.
 
-- **LOCAL - Source of Truth.** Your Git history lives here. You review, commit, and edit in a personal IDE (e.g. Antigravity Pro).
-- **REMOTE - AI Workspace.** A stronger box reachable over SSH where an AI agent (e.g. Claude Code / Claude MAX) reads the full project context and generates code at scale.
-- **PUSH** sends your local changes up so the AI sees everything; **PULL** brings the AI's work back for review and commit - closing the loop.
-
-## 👥 Who is this for?
-
-This tool was built for a specific way of working - you'll feel at home if you:
-
-- **Code on a weak machine, run on a strong server** - keep the laptop light, push heavy builds / AI to a server.
-- **Need to protect your source** - work machine locked down? Keep the core code on your own remote server.
-- **Switch between devices** - sync fast across PC, laptop, and server without dumping junk commits on GitHub.
-- **Feed a full project to an AI** - push everything (including `.git/`) so the agent has complete context.
-
-## ✨ Features
+## ✨ All features
 
 ### ⚡ Sync
 
@@ -92,13 +87,6 @@ The parts I'm quietly proud of - the clever bits that make the boring stuff "jus
 - **Bidirectional EC-3 disambiguation.** rsync is stateless - it cannot tell "remote created file X" from "local deleted file X", or "Mac created file Y" from "remote deleted file Y". After every full sync a local file-list snapshot (the *baseline*) is written per project **and per host** to `~/.aki/devsync/state/<project_id>/<host>/baseline.json`, alongside `last_sync.json` - a baseline recorded against one host, or against a since-changed remote path, is never read back as if it were another (see [Sync flow](docs/feat/sync-flow.md)). On the next status check both PUSH and PULL lists are filtered: pull_files ∩ baseline ∩ absent-locally → Mac deleted → push_count; push_files ∩ baseline ∩ local mtime unchanged since baseline → remote deleted → suppress from push_count. This covers the dominant real-world case where most coding happens on the remote server.
 
 → Deep dives: [Claude Code quota](docs/arch/usage-claudecode.md) · [Antigravity quota](docs/arch/usage-antigravity.md) · [Refresh controller](docs/arch/refresh-controller.md) · [Background refresh](docs/feat/background-refresh.md) · [104-agent quota-measurement research](docs/ref/deepresearch-claudecode-antigravity-quota-measurement.md)
-
-## 📦 Install (macOS)
-
-1. Download the latest `.dmg` from the [**Releases**](https://github.com/lacvietanh/aki-dev-sync/releases) page (`Aki-DevSync-vX.X.X.BUILD-arm.dmg` for Apple Silicon, `-uni.dmg` for Intel + Apple Silicon).
-2. Open the `.dmg` and double-click **`RUN BETA`** below the app icon - it creates a self-signed `Aki Dev Sync Dev` certificate in your login keychain (first time only), signs the app with it, copies it to `Applications` and launches it. Signing with the same certificate every time keeps the folder permissions you granted across updates. If macOS blocks the file, `README.png` above the icons shows the way past it (System Settings, Privacy & Security, Open Anyway). Releases 1.33.0 to 1.36.0 name it `Install Aki Dev Sync.command`; releases up to 1.32.0 carry the older `Install (double-click + password).command` instead, which signs ad-hoc.
-
-**Requirements:** `rsync` and `ssh` available on your `PATH` (preinstalled on macOS), plus an SSH host you can reach.
 
 ## 🛠 Tech Stack
 

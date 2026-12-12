@@ -2,23 +2,40 @@
 window.MOCK = {
   hosts: ['devbox', 'gpu-box', 'staging'],
 
-  // Two per row, in the order AgentUsageSection lays them out.
+  // Two per row, in the order AgentUsageSection lays them out (1.38.0: up to 8 slots, 2-pool Antigravity without Argon).
+  // All handles are invented example names (e.g. alex.dev, team.ops) across diverse plan tiers.
   slots: [
-    { scope: 'local', agent: 'cc', name: 'Claude Code', plan: 'Max', account: 'me',
-      bars: [{ label: '5-HOUR', pct: 46, val: '2h41m', abs: '16:00 Oct22' }, { label: '7-DAY', pct: 63, val: '3d9h', abs: '22:00 Oct25' }] },
-    { scope: 'remote', host: 'devbox', agent: 'cc', name: 'Claude Code', plan: 'Pro', account: 'team', note: 'live',
-      bars: [{ label: '5-HOUR', pct: 82, val: '1h12m', abs: '14:30 Oct22' }, { label: '7-DAY', pct: 37, val: '5d2h', abs: '15:00 Oct27' }] },
-    { scope: 'local', agent: 'ag', source: 'ide', plan: 'Pro', account: 'me',
+    { scope: 'local', agent: 'cc', name: 'Claude Code', plan: 'Max', account: 'alex.dev',
+      bars: [{ label: '5-HOUR', pct: 46, val: '2h41m', abs: '16:00 Dec5' }, { label: '7-DAY', pct: 63, val: '3d9h', abs: '22:00 Dec8' }] },
+    { scope: 'remote', host: 'devbox', agent: 'cc', name: 'Claude Code', plan: 'Pro', account: 'team.ops', ago: '18m ago', waiting: true,
+      bars: [{ label: '7-DAY', pct: 55, val: '2d4h', abs: '20:00 Dec7' }] },
+    { scope: 'local', agent: 'ag', source: 'ide', plan: 'Ultra', account: 'alex.dev',
       pools: [
-        { key: 'gemini', label: 'Gemini', windows: [{ label: '5H', pct: 12, val: '3h5m' }, { label: '7D', pct: 34, val: '4d6h' }] },
-        { key: 'claude', label: 'Claude/GPT', windows: [{ label: '5H', pct: 0, val: 'N/A' }, { label: '7D', pct: 100, val: '5d11h' }] },
-        { key: 'argon', label: 'Argon 4', windows: [{ label: '7D', pct: 18, val: '6d10h' }] },
+        { key: 'gemini', label: 'Gemini', windows: [{ label: '5H', pct: 14, val: '3h10m' }, { label: '7D', pct: 28, val: '5d4h' }] },
+        { key: 'claude', label: 'Claude/GPT', windows: [{ label: '5H', pct: 0, val: 'ready' }, { label: '7D', pct: 42, val: '4d12h' }] },
       ] },
-    { scope: 'remote', host: 'gpu-box', agent: 'ag', source: 'cli', plan: 'Pro', account: 'lab', ago: '13m ago',
+    { scope: 'remote', host: 'gpu-box', agent: 'ag', source: 'cli', plan: 'Pro', account: 'ml.lab', ago: '13m ago',
       pools: [
         { key: 'gemini', label: 'Gemini', windows: [{ label: '5H', pct: 100, val: '47m' }, { label: '7D', pct: 71, val: '2d3h' }] },
         { key: 'claude', label: 'Claude/GPT', windows: [{ label: '5H', pct: 23, val: '4h10m' }, { label: '7D', pct: 18, val: '5d20h' }] },
-        { key: 'argon', label: 'Argon 4', windows: [{ label: '7D', pct: 81, val: '6d9h' }] },
+      ] },
+    { scope: 'local', agent: 'ag', source: 'desktop', plan: 'Max', account: 'studio.ai', ago: '2h15m ago',
+      pools: [
+        { key: 'gemini', label: 'Gemini', windows: [{ label: '5H', pct: 0, val: 'ready' }, { label: '7D', pct: 99, val: '2d14h' }] },
+        { key: 'claude', label: 'Claude/GPT', windows: [{ label: '5H', pct: 0, val: 'N/A' }, { label: '7D', pct: 92, val: '3h42m' }] },
+      ] },
+    { scope: 'remote', host: 'devbox', agent: 'ag', source: 'cli', plan: 'Pro', account: 'ops.bot', ago: '4h20m ago',
+      pools: [
+        { key: 'gemini', label: 'Gemini', windows: [{ label: '5H', pct: 46, val: '1h09m' }, { label: '7D', pct: 88, val: '3d0h' }] },
+        { key: 'claude', label: 'Claude/GPT', windows: [{ label: '5H', pct: 0, val: 'N/A' }, { label: '7D', pct: 61, val: '3h50m' }] },
+      ] },
+    { scope: 'local', agent: 'ag', source: 'cli', plan: 'Pro · Trial', account: 'trial.dev',
+      pools: [
+        { key: 'gemini', label: 'Gemini', windows: [{ label: '5H', pct: 11, val: '1h35m' }, { label: '7D', pct: 9, val: '6d7h' }] },
+      ] },
+    { scope: 'local', agent: 'ag', source: 'cli', plan: 'Starter', account: 'sandbox.dev',
+      pools: [
+        { key: 'gemini', label: 'Gemini', windows: [{ label: '7D', pct: 54, val: '6d2h' }] },
       ] },
   ],
 

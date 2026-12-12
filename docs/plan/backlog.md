@@ -1,6 +1,6 @@
 # Backlog
 
-Snapshot từ `.akidevsync/notes.json` và trạng thái repo ngày 2026-10-27. Chỉ giữ việc còn mở; việc đã làm nằm trong `docs/plan/done/`, kết quả điều tra nằm trong `docs/research/`.
+Snapshot từ `.akidevsync/notes.json` và trạng thái repo ngày 2026-12-13. Chỉ giữ việc còn mở; việc đã làm nằm trong `docs/plan/done/`, kết quả điều tra nằm trong `docs/research/`.
 
 ## Đã quyết (2026-09-20, /akithink tự chạy)
 
@@ -13,7 +13,14 @@ Không còn — statusline đã apply lại xong (owner xác nhận 2026-09-27).
 
 ## Runtime ledger
 
-Không còn mục nào. Owner đã tận mắt thấy chạy đúng thì mục đó đóng ngay, không test lại.
+Còn mở sau đợt `/akiopen` 2026-12-12, cần một máy chạy macOS < 15. Ai đã tận mắt thấy chạy đúng thì mục đó đóng ngay, không test lại.
+
+- **I1** (`docs/plan/done/fix-statusline-macos-jq-path.md`): trên macOS < 15 không có `/usr/bin/jq`, mở app từ Finder rồi bấm Apply trong Statusline Customizer, phải thành công. Máy dev chạy macOS 26 nên chỉ có test giả lập PATH của Finder (`macos_script_finds_a_user_installed_jq…`, `a_local_shell_sees_the_macos_install_dirs_in_both_modes`), chưa có chạy đầu-cuối.
+
+Đóng, 2026-12-13:
+- **I2 — RAM trên statusline** (`task-1796408044518`): test `macos_ram_is_the_held_pages_over_installed_memory_and_reads_the_size_once` qua; công thức chạy trên `vm_stat` thật của Mac này ra 70% (11,1 / 16 GiB). Host Claude Code nhận block v11 khi mở app, host AGY khi bấm Apply.
+- **I4, I5, I6, I7** — agent kiểm trên bản dev ẩn (`npm run dev:agent` + `npm run ctl -- eval`, `docs/ref/agent-control.md`). I4: sửa tiêu đề một task trong lúc `notes_cli.py` thêm task khác vào file của chính repo này, cả hai còn trên đĩa, 81 task còn lại và trường notes không đổi, task mới hiện trong 2 giây, task xoá từ ngoài rời dialog trong khoảng 1 giây. I5: gõ vào Global Note rồi Esc ngay, chữ đã nằm trong file; ghim một task khi đang focus tiêu đề hoặc không focus gì, task vẫn được focus và nằm trong tầm nhìn. I6: popup lọc ở bề ngang 720 px và 460 px (nhãn `PJ`) nằm trọn trong cửa sổ, dưới titlebar, không tràn ngang; `⌘F` focus ô lọc, Enter đóng, Esc xoá filter; kéo thả khoá khi lọc hoặc sort, mở lại ở Manual. I7: 146 chữ Việt có dấu (hoa và thường) đo bằng `measureText` trong `ui-monospace` cùng bề rộng với `M`, tức không chữ nào rơi sang font khác (Menlo lệch 46 chữ).
+- **I3 — gõ tiếng Việt trong ô ghi chú mất dấu**: sau khi `build:app` khởi động lại app, owner gõ đúng trong terminal (`móa ắn điếng`) và Global Note (`ắ moắ`); nguyên nhân là trạng thái của process cũ (`docs/research/notes-vietnamese-ime-2.md` § Amendments).
 
 Đóng, 2026-10-20:
 - **Điện thoại companion, nhiều tab**: owner xác nhận chạy đúng; agent cũng đã ghép cặp, mở hai tab, tự nối lại sau khi host khởi động lại (`docs/ref/agent-control.md`).

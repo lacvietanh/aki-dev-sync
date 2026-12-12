@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ### Changed
 - **An open Notes or Tasks dialog shows outside changes within 2 seconds**, and keeps any text still being typed.
+- **The README opens with what the app does and a three-step Quick start**: who it is for and four key features first, then install, add a project, push and pull; the separate Install section is folded in, and a new About RUN BETA section says why the app needs it and what it leaves on your machines. The overview image is regenerated for the 1.38.0 usage cards.
 
 ### Fixed
 - **Notes and tasks save while you type, and nothing typed is lost on close**: Esc, Close, a click outside and switching projects all keep the text; it is written within half a second, on blur, on close and before the window closes; ⌘Q and Dock Quit do not wait, so text typed in the last half second before them can be lost. Previously a Global Note typed and then closed with Esc was lost.

@@ -33,6 +33,8 @@ What a debug build has of its own, so the installed app is never touched:
 | `remote.status` | nothing | same shape |
 | `eval "<JS function body>"` | runs the body in the app window, e.g. `return document.title` | the returned value (synchronous only; a Promise comes back as `{}`) |
 
+The window stays hidden, so timers run but `requestAnimationFrame` never fires: a Vue leave transition never finishes and a removed row stays in the DOM with a `-leave` class. Count rows without that class.
+
 ## Companion test from a browser
 
 1. `npm run ctl -- remote.on` and read `pairing_code`.

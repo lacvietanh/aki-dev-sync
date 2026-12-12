@@ -82,27 +82,39 @@ const usageMarker = (label, countdown) => {
   const left = [...countdown.matchAll(/(\d+)([dhm])/g)].reduce((sum, [, n, unit]) => sum + n * UNIT_SEC[unit], 0)
   return left ? `<div class="usage-marker" style="left:${(1 - left / WINDOW_SEC[label]) * 100}%"></div>` : ''
 }
-const agPoolCard = (p) => `
-<div class="ag-pool-card ag-pool--${p.key}${p.windows.some((w) => w.pct >= 100) ? ' is-exhausted' : ''}">
+const agPoolCard = (p) => {
+  const exhausted = p.windows.some((w) => w.pct >= 100)
+  return `
+<div class="ag-pool-card ag-pool--${p.key}${exhausted ? ' is-exhausted' : ''}">
   <div class="ag-pool-header"><span class="ag-pool-title">${p.label}</span></div>
-  <div class="ag-pool-windows">${each(p.windows, (w) => `
-    <div class="ag-win-col${w.muted ? ' is-muted' : ''}">
-      <div class="ag-win-meta"><div class="ag-win-left"><span class="ag-win-tag">${w.label}</span><span class="ag-pct-val ${pctClass(w.pct, w.muted)}">${w.pct}%</span></div><div class="ag-win-right${w.val === 'N/A' ? ' is-na' : ''}"><span class="ag-time-val">${w.val}</span></div></div>
-      <div class="ag-track"><div class="ag-track-fill ${pctClass(w.pct, w.muted)}" style="width:${w.pct}%"></div>${usageMarker(w.label, w.val)}</div>
-    </div>`)}</div>
+  <div class="ag-pool-windows">${each(p.windows, (w) => {
+    const muted = Boolean(w.muted || (exhausted && w.pct < 100))
+    return `
+    <div class="ag-win-col${muted ? ' is-muted' : ''}">
+      <div class="ag-win-meta"><div class="ag-win-left"><span class="ag-win-tag">${w.label}</span><span class="ag-pct-val ${pctClass(w.pct, muted)}">${w.pct}%</span></div><div class="ag-win-right${w.val === 'N/A' ? ' is-na' : ''}"><span class="ag-time-val">${w.val}</span></div></div>
+      <div class="ag-track"><div class="ag-track-fill ${pctClass(w.pct, muted)}" style="width:${w.pct}%"></div>${usageMarker(w.label, w.val)}</div>
+    </div>`
+  })}</div>
 </div>`
+}
 const slotTab = (active, inner) => `<button class="slot-tab${active ? ' is-active' : ''}">${inner}</button>`
 const srcTab = (s, key, icon, label) => slotTab(s.agent === key, `<i class="fa-solid fa-power-off src-power is-on"></i><img src="${PUB}/${icon}" class="src-icon"> <span class="u-narrow-hide">${label}</span>`)
 const usageSlot = (s) => {
   const cc = s.agent === 'cc'
-  const icon = cc ? `<img src="${PUB}/claude-icon.png" class="agent-img-icon icon-glow">` : s.source === 'cli' ? '<i class="fa-solid fa-terminal agent-cli-icon clickable-icon"></i>' : `<img src="${PUB}/antigravity-icon.png" class="agent-img-icon ag-ide-icon clickable-icon">`
+  const icon = cc
+    ? `<img src="${PUB}/claude-icon.png" class="agent-img-icon icon-glow">`
+    : s.source === 'cli'
+      ? '<i class="fa-solid fa-terminal agent-cli-icon clickable-icon"></i>'
+      : s.source === 'desktop'
+        ? `<img src="${PUB}/antigravity-app-icon.png" class="agent-img-icon clickable-icon">`
+        : `<img src="${PUB}/antigravity-icon.png" class="agent-img-icon ag-ide-icon clickable-icon">`
   const account = `<span class="ag-account-wrap"><span class="agent-account ag-account-trigger"><span class="email-prefix">${s.account}</span><span class="email-blurred-fixed">••••••••</span></span></span><button class="btn-eye-inline"><i class="fa-regular fa-eye-slash"></i></button>`
   const name = `<div class="agent-name-row"><span class="agent-name u-narrow-hide">${cc ? s.name : s.source.toUpperCase()}</span>${s.plan ? `<span class="agent-plan-badge ${cc ? 'claude' : 'ag'}">${s.plan}</span>` : ''}${account}</div>`
   const body = cc
     ? `<div class="cc-bars-block">${each(s.bars, (b) => `
         <div class="cc-usage-bar"><div class="cc-bar-header"><span class="cc-bar-label">${b.label}</span><span class="cc-bar-pct ${pctClass(b.pct)}">${b.pct}%</span></div>
           <div class="cc-progress-track"><div class="cc-progress-fill ${pctClass(b.pct)}" style="width:${b.pct}%"></div>${usageMarker(b.label, b.val)}</div>
-          <div class="cc-reset-line"><span class="time-label">Reset </span><span class="time-val">${b.val}</span><span class="time-abs"> (${b.abs})</span></div></div>`)}</div>`
+          <div class="cc-reset-line"><span class="time-label">Reset </span><span class="time-val">${b.val}</span><span class="time-abs"> (${b.abs})</span></div></div>`)}${s.waiting ? '<div class="cc-waiting-line">Waiting for next Claude Code session</div>' : ''}</div>`
     : `<div class="ag-bars-block">${each(s.pools, agPoolCard)}</div>`
   return `
 <div class="usage-column">
@@ -119,7 +131,11 @@ const usageSlot = (s) => {
   </div>
 </div>`
 }
-const usageSection = () => `<div class="agent-usage-section">${[0, 2].map((i) => `<div class="tier-row-container"><div class="usage-split-layout">${usageSlot(M.slots[i])}${usageSlot(M.slots[i + 1])}</div></div>`).join('')}</div>`
+const usageSection = (slotCount = 4) => {
+  const list = M.slots.slice(0, slotCount)
+  const rows = Array.from({ length: Math.ceil(list.length / 2) }, (_, r) => r * 2)
+  return `<div class="agent-usage-section">${rows.map((i) => `<div class="tier-row-container"><div class="usage-split-layout">${usageSlot(list[i])}${list[i + 1] ? usageSlot(list[i + 1]) : ''}</div></div>`).join('')}</div>`
+}
 
 // ProjectTable.vue (one row) with CountBadgeWrap.vue, TaskCell.vue, TerminalScopeButton.vue
 const countBadge = (n, cls = '') => (n ? `<button type="button" class="cell-badge cell-badge-top sync-count-badge ${cls}">${n}</button>` : '')
@@ -140,11 +156,6 @@ const projectRow = (p) => {
   </div></div>
   <div class="grid-row-cell col-tasks"><div class="task-cell-wrapper"><button class="btn-cell-trigger${p.tasks.pin ? ' is-attention' : ''}"><i class="fa-solid fa-list-check"></i>${p.tasks.pin ? `<span class="cell-badge cell-badge-top task-badge-pin">${p.tasks.pin}</span>` : ''}${p.tasks.open ? `<span class="cell-badge cell-badge-bottom task-badge-normal">${p.tasks.open}</span>` : ''}</button></div></div>
   <div class="grid-row-cell col-git-status"><div class="git-cell"><div class="sync-btn-wrap">${p.git ? `<span class="cell-badge cell-badge-top sync-count-badge">${p.git}</span>` : ''}<button class="btn-cell-trigger btn-action-git${p.ahead ? ' git-ahead' : ''}"><i class="fa-brands fa-git-alt"></i></button></div></div></div>
-  <div class="grid-row-cell col-terminal"><button class="btn-cell-trigger${p.term ? ' is-live' : ''}"><i class="fa-solid fa-terminal"></i>${p.term ? `<span class="cell-badge cell-badge-top term-badge-tabs">${p.term}</span>` : ''}</button></div>
-  <div class="grid-row-cell col-action"><div class="actions-wrapper">
-    <div class="open-popup-wrapper"><button class="btn-tech btn-tech-primary btn-action-open" style="anchor-name: --open-${p.name}"><span class="btn-text u-narrow-hide">OPEN</span> <i class="fa-solid fa-caret-up"></i></button>${openPopup(p)}</div>
-    <button class="btn-tech btn-tech-secondary btn-refresh-project"><i class="fa-solid fa-arrows-rotate"></i></button>
-  </div></div>
   <div class="grid-row-cell col-sync"><div class="actions-wrapper">
     <div class="sync-cluster">
       <fieldset class="remote-actions-fieldset"><div class="dry-group ${p.dry ? 'is-safe' : 'is-danger'}${p.push && p.pull ? ' is-diverged' : ''}">
@@ -157,6 +168,13 @@ const projectRow = (p) => {
       </div></fieldset>
       <div class="last-action"><div class="la-line"><span class="${p.last[0] === 'PULL' ? 'la-pull' : 'la-push'}">${p.last[0]}</span> ${p.last[1]}</div><div class="la-line la-host">${p.last[2]}</div></div>
     </div>
+  </div></div>
+  <div class="grid-row-cell col-terminal"><button class="btn-cell-trigger${p.term ? ' is-live' : ''}"><i class="fa-solid fa-terminal"></i>${p.term ? `<span class="cell-badge cell-badge-top term-badge-tabs">${p.term}</span>` : ''}</button></div>
+  <div class="grid-row-cell col-action"><div class="actions-wrapper">
+    <div class="open-popup-wrapper"><button class="btn-tech btn-tech-primary btn-action-open" style="anchor-name: --open-${p.name}"><span class="btn-text u-narrow-hide">OPEN</span> <i class="fa-solid fa-caret-up"></i></button>${openPopup(p)}</div>
+    <button class="btn-tech btn-tech-secondary btn-refresh-project"><i class="fa-solid fa-arrows-rotate"></i></button>
+  </div></div>
+  <div class="grid-row-cell col-log-config"><div class="actions-wrapper">
     <button class="btn-tech btn-tech-secondary btn-log-trigger"><i class="fa-solid fa-file-lines btn-log-icon-only"></i><span class="btn-text u-narrow-hide">LOG</span></button>
     <button class="btn-cell-trigger"><i class="fa-solid fa-gear"></i></button>
   </div></div>
@@ -196,9 +214,10 @@ const projectTable = (count = M.projects.length) => `
     <div class="grid-header-cell col-project-info col-project-info-header"><span><span class="u-narrow-hide">PROJECTS</span><span class="u-wide-hide">PJ</span> (${M.projectTotal})</span><button class="btn-tech btn-tech-primary btn-new-project-inline"><i class="fa-solid fa-plus"></i><span class="u-narrow-hide"> NEW</span></button></div>
     <div class="grid-header-cell col-tasks">TASKS</div>
     <div class="grid-header-cell col-git-status"><span class="th-with-ring"><span class="u-narrow-hide">GIT</span>${ring(false, 'rgba(16, 185, 129, 0.6)')}</span></div>
+    <div class="grid-header-cell col-sync"><span class="th-with-ring">SYNC ${ring(false, 'rgba(255, 140, 0, 0.6)', 0.3)}<i class="fa-solid fa-power-off src-power is-on"></i></span></div>
     <div class="grid-header-cell col-terminal"><button class="btn-cell-trigger is-live"><i class="fa-solid fa-terminal"></i></button></div>
     <div class="grid-header-cell col-action">ACTION</div>
-    <div class="grid-header-cell col-sync"><span class="th-with-ring">SYNC ${ring(false, 'rgba(255, 140, 0, 0.6)', 0.3)}<i class="fa-solid fa-power-off src-power is-on"></i></span></div>
+    <div class="grid-header-cell col-log-config"></div>
   </div>
   <div class="grid-body">${each(M.projects.slice(0, count), projectRow)}</div>
 </div></div>`
@@ -349,17 +368,17 @@ const tasks = () => {
 }
 
 // App.vue: the window around everything.
-const app = ({ dock, rows, phone, menu } = {}) => `
+const app = ({ dock, rows, phone, menu, slotCount = 4 } = {}) => `
 <div class="dashboard-layout">
   ${header({ menu })}
   <div class="dashboard-main${dock === 'right' ? ' is-right-dock' : ''}">
-    <div class="dashboard-left">${usageSection()}${projectTable(rows)}${dock === 'right' ? logStack() : ''}</div>
+    <div class="dashboard-left">${usageSection(slotCount)}${projectTable(rows)}${dock === 'right' ? logStack() : ''}</div>
     ${dock ? `<div class="dashboard-bottom"${dock === 'bottom' ? ' style="height:40%"' : ''}>${terminalStack({ phone })}${dock === 'bottom' ? logStack() : ''}</div>` : ''}
   </div>
 </div>`
 
 const VIEWS = {
-  main: () => app({ rows: 7 }),
+  main: () => app({ rows: 7, slotCount: 8 }),
   menu: () => app({ rows: 4, menu: true }),
   wide: () => app({ dock: 'right', rows: 7 }),
   phone: () => app({ dock: 'bottom', rows: 7, phone: true }),
