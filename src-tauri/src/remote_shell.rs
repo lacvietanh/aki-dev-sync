@@ -4,6 +4,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use crate::system::create_command;
+
 /// Hard ceiling for any `ssh host sh` call.
 pub(crate) const REMOTE_SCRIPT_TIMEOUT_SECS: u64 = 30;
 
@@ -113,10 +115,10 @@ pub(crate) fn run_remote_shell(
 
 fn spawn_shell(shell: Shell, host: &str, local: bool) -> std::io::Result<std::process::Child> {
     let mut cmd = match (shell, local) {
-        (Shell::Plain, true) => Command::new("sh"),
+        (Shell::Plain, true) => create_command("sh"),
         (Shell::Plain, false) => polling_ssh(host, "sh"),
         (Shell::Bounded(secs), true) => {
-            let mut c = Command::new("sh");
+            let mut c = create_command("sh");
             c.arg("-c").arg(bounded_remote_sh(secs));
             c
         }
@@ -169,4 +171,22 @@ else
 fi"#,
         t = timeout_secs
     )
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_local_shell_sees_the_macos_install_dirs_in_both_modes() {
+        for shell in [Shell::Plain, Shell::Bounded(4)] {
+            let out = run_remote_shell("local", shell, "", "printf '%s' \"$PATH\"", 5).expect("local sh ran");
+            let path = String::from_utf8_lossy(&out.stdout).to_string();
+            assert!(
+                path.starts_with("/opt/homebrew/bin:/usr/local/bin:"),
+                "local shell PATH lacks the seeded install dirs: {}",
+                path
+            );
+        }
+    }
 }

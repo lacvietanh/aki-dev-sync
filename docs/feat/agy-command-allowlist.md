@@ -1,6 +1,6 @@
 # Pre-allow AGY Commands
 
-> updated 2026-09-10 · v1.28.1
+> updated 2026-12-12 · v1.38.0
 
 Menu action (`AppHeader.vue` → "Pre-allow AGY Commands") that seeds a checked-in, recommended set of dev commands into `permissions.allow` in `~/.gemini/antigravity-cli/settings.json` on one or more hosts, so a new machine or a new agy account stops hitting a permission prompt for every routine command (`git status`, `curl`, `jq`, `agy` itself, ...).
 
@@ -18,7 +18,7 @@ Re-running it is harmless: the seed list is deduplicated against the union, so a
 
 ## Failure surfacing
 
-`command -v jq` is checked before anything else; a host without `jq` fails cleanly with nothing changed. After the seed is written to a temp file via a heredoc, a second guard (`jq -e '.permissions.allow | length > 0'`) validates the seed actually parsed as non-empty JSON before the merge runs — if the heredoc ever fails to capture correctly (a shell heredoc whose closing marker is not on its own line silently swallows the remainder of the script as literal content, skipping the `jq`/`mv` entirely while still exiting 0), the script now aborts with a clear stderr message instead of reporting a false success. Every host's result carries `{host, ok, message}` and renders in the modal; a stderr-carrying failure surfaces there rather than a silent no-op.
+`command -v jq` is checked before anything else; a host without `jq` fails cleanly with nothing changed. On this Mac the `local` shell carries `/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin` ahead of the app's own PATH (`docs/feat/statusline-customizer.md` § Runtime PATH), so a `jq` there is found even when the app was launched from Finder. After the seed is written to a temp file via a heredoc, a second guard (`jq -e '.permissions.allow | length > 0'`) validates the seed actually parsed as non-empty JSON before the merge runs — if the heredoc ever fails to capture correctly (a shell heredoc whose closing marker is not on its own line silently swallows the remainder of the script as literal content, skipping the `jq`/`mv` entirely while still exiting 0), the script now aborts with a clear stderr message instead of reporting a false success. Every host's result carries `{host, ok, message}` and renders in the modal; a stderr-carrying failure surfaces there rather than a silent no-op.
 
 ## Verified 2026-07-30
 

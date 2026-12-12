@@ -1,6 +1,6 @@
 # Statusline Customizer
 
-> updated 2026-11-25 · v1.37.0
+> updated 2026-12-12 · v1.38.0
 
 Builds a statusline script from a visual field editor and pushes it - plus the CLI's own settings key - to the local machine and any configured remote host.
 
@@ -175,7 +175,7 @@ Rows carry `parts` chips naming the pieces a field prints, in print order, becau
 | `cache_tokens` | read count, `fmt_k`-formatted | grey, no `/total`; off by default |
 | `rate_limits_5h/7d` | `5h:`/`7d:` · `NN%` · ETA | ETA only if the matching `rate_reset_*` is on |
 | `session` | duration · `+added/-removed` · cost | cost is ladder-colored; the `+`/`-` counts are bold green/red (fixed) so they read at small sizes |
-| `ram` | `⚅` · `NN%` | `memory_pressure` on macOS, `/proc/meminfo` on Linux; shared for 15 s through `.aki-ram-cache` (§ Process budget) |
+| `ram` | `⚅` · `NN%` | macOS: active + wired + compressor pages over installed memory (§ RAM reading); Linux: `/proc/meminfo`; shared for 15 s through `.aki-ram-cache` (§ Process budget) |
 
 `fmt_k` rounds to whole units - `126k`, `250k`, `1M`, never `125.2k` or `1.0M`.
 
@@ -220,8 +220,27 @@ AGY SIGKILLs a statusline that runs past 5 s, and a loaded Mac pushed the old sc
 | Cache file reads in `aki-rlcache` | `eval` of `jq -r '@sh …'` instead of a heredoc or here-string, which bash 3.2 backs with a temp file in `/tmp`. |
 | Formatting (awk, sed, tr) | Shell functions that set a variable (`fmt_k`, `fmt_dur`, `fmt_eta`, `set_pct_color`, `quota_block`) instead of `$(...)` subshells. |
 | Identity, branch, elapsed time | `$USER`, `$HOSTNAME`, `.git/HEAD` and pure-bash parsing of `ps -o etime=`, each with the old command as fallback. |
-| `memory_pressure` | Cached `RAM_CACHE_TTL_S` (15 s) in `.aki-ram-cache` beside the CLI's config; the session that finds it expired restamps it before probing, so sessions rendering in the same second reuse the old reading. |
+| RAM probe (`vm_stat` on macOS) | Cached `RAM_CACHE_TTL_S` (15 s) in `.aki-ram-cache` beside the CLI's config; the session that finds it expired restamps it before probing, so sessions rendering in the same second reuse the old reading. One spawn per refresh; `hw.memsize` is a second spawn only on a host's first run (§ RAM reading). |
 | Quota frame write | Only when the quota changed or the last write is 5 min old (`aki-agquota`, § Quota routing). |
+
+## RAM reading
+
+macOS prints `(active + wired + occupied by compressor) × page size / hw.memsize`, the memory the machine actually holds. The page size is read from `vm_stat`'s header (16384 on Apple Silicon). `memory_pressure`'s "System-wide memory free percentage" is the kernel's reclaimable headroom, not held memory: on a 16 GB Mac that lagged hard (active 4.14 GB, wired 3.04 GB, compressor 3.21 GB, swap 2.37 of 4 GB) it said 59% free, so a line built on it showed 41% where the held pages are 65%. A missing row or a non-numeric value leaves the reading empty, never a guess.
+
+`hw.memsize` never changes, so it rides as the third field of the cache line (`<epoch> <pct> <bytes>`) and `sysctl` runs once per host; an older two-field line reads as no size and is rewritten. Linux keeps `MemTotal - MemAvailable` and its two-field line.
+
+Swap and compressor stay out of the line: the compressor is already inside the percentage, and a swap reading needs one more spawn per refresh plus a new glyph or toggle in an already dense line. Reopen if the percentage alone does not make a lagging machine legible.
+
+Block `aki-rlcache` v11 carries no text change; it was bumped so the launch pass rewrites Claude Code hosts and delivers this reading and the PATH seed below without an Apply. An AGY host takes both on Apply.
+
+## Runtime PATH
+
+A build launched from Finder or the Dock holds only `/usr/bin:/bin:/usr/sbin:/sbin`, and macOS < 15 has no `/usr/bin/jq`, so a `jq` in `/usr/local/bin` or `~/.local/bin` is invisible there. Two seeds, both macOS only (`CLAUDE.md` § Subprocess PATH-resolution race):
+
+- **The app's local shell.** `remote_shell::spawn_shell` builds its local `sh` with `system::create_command`, which prepends `/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin` (`macos_cli_path`). That covers Apply, the probe, the AGY allowlist and the usage provisioning. Pinned by `macos_cli_path_seeds_install_dirs_ahead_of_a_launchservices_path` and `a_local_shell_sees_the_macos_install_dirs_in_both_modes`.
+- **The script.** It appends the same three dirs after `input=$(cat)`, so a `jq` or `claude` the caller's PATH already resolves is never shadowed. It sits outside both marker blocks.
+
+Only a macOS < 15 machine without `/usr/bin/jq` shows the original failure end to end; on 15+ the system `jq` hides it.
 
 ## Quota cache (`aki-rlcache`, CC only) - DESIGN LOCK
 
@@ -295,6 +314,7 @@ Auto-repair stays Claude Code-only: a host with Claude Code but no statusline ge
 | `the_ui_payload_reproduces_the_template` | the customizer's **actual JSON** (not a Rust fixture) deserializes and rebuilds the checked-in script byte-for-byte |
 | `a_field_the_backend_does_not_know_is_ignored_not_fatal`, `a_missing_section_is_rejected_rather_than_silently_defaulted` | a newer UI's extra keys are harmless; a half-written payload fails the Apply instead of being silently completed |
 | `every_toggle_flips_its_own_output_and_nothing_else` | all 18 gates, flipped one at a time against one payload: the text each owns appears exactly while its switch is on, and flipping it changes the line. Off-by-default rows are driven the other way round, and a guard fails the test if a gate is added to the template without a row here |
+| `macos_ram_is_the_held_pages_over_installed_memory_and_reads_the_size_once` | stubbed `vm_stat`/`sysctl` under `OSTYPE=darwin22`: 634000 pages of 16384 bytes over 16 GiB renders `⚅60%`; the size lands in the cache line and an expired line that holds it is not re-read |
 | `the_numeric_and_color_settings_reach_the_rendered_line`, `dragging_a_row_reorders_the_rendered_line` | truncate widths, color pickers, zebra shades, the separate toggle, the ladder thresholds and the drag order all land in the escape codes |
 
 ### Running the tests

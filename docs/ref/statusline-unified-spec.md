@@ -1,6 +1,6 @@
 # Unified Statusline Specification
 
-> updated 2026-11-25 · v1.37.0 — Tài liệu tham chiếu quy chuẩn kỹ thuật cho kịch bản hiển thị dải trạng thái (Statusline) dùng chung cho cả Antigravity (AGY CLI) và Claude Code CLI.
+> updated 2026-12-12 · v1.38.0 — Tài liệu tham chiếu quy chuẩn kỹ thuật cho kịch bản hiển thị dải trạng thái (Statusline) dùng chung cho cả Antigravity (AGY CLI) và Claude Code CLI.
 
 ---
 
@@ -102,7 +102,7 @@ Khi bucket 5h vắng mặt (gói Free chỉ có weekly bucket), phân đoạn `5
 - **Model & Effort:** Bỏ chữ thương hiệu (`Gemini`, `Claude`) và ghi chú `(...)` ở cuối, tên gọn **dính liền** effort, không khoảng trắng (VD: `3.6Flashmed`). Bỏ một chữ ra khỏi giữa một id thô sẽ để lại dấu phân cách mồ côi (`gemini-2.5-flash` → `-2.5-flash`), nên `compact_model()` cắt luôn dấu thừa ở hai đầu và gộp các dấu bị dính đôi — một chỗ duy nhất lo việc này, không rải khắp nơi.
 - **Session (`ss`):** Đọc thời gian vận hành của tiến trình Terminal (`$PPID`) trực tiếp từ Kernel OS (`ps -o etime=`). Không dùng file tạm.
 - **Git Branch:** Truncate theo `TRUNC_BRANCH` (default 10) — xem §8.2.
-- **RAM:** Biểu tượng `⚅`, tô màu theo % RAM hệ thống.
+- **RAM:** Biểu tượng `⚅` kèm % RAM hệ thống. macOS: (active + wired + compressor) × page size / `hw.memsize`; Linux: `MemTotal - MemAvailable`. Chi tiết: `docs/feat/statusline-customizer.md` § RAM reading.
 - **Cache:** Ký tự `↬` kèm % cache hit, màu xám tĩnh, đứng **ngay sau `context`** (xem §8.2).
 - **Phân cách:** ~~dấu `|` màu vàng~~ — đã bỏ. Thay bằng nền zebra 2 sắc độ xám xen kẽ, xem §8.2.
 

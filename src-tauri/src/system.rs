@@ -2,20 +2,29 @@ use std::process::Command;
 
 use crate::sync::expand_remote_tilde;
 
-/// Creates a Command and injects Homebrew/local paths on macOS to ensure consistent behavior between dev (terminal PATH) and build (macOS GUI PATH).
+/// Creates a Command with the install dirs of user CLIs seeded on macOS, where a Finder/Dock launch holds only the system PATH; every local spawn goes through here.
 pub fn create_command(cmd: &str) -> Command {
     let mut c = Command::new(cmd);
     #[cfg(target_os = "macos")]
     {
         let current_path = std::env::var("PATH").unwrap_or_default();
-        let new_path = if current_path.is_empty() {
-            "/opt/homebrew/bin:/usr/local/bin".to_string()
-        } else {
-            format!("/opt/homebrew/bin:/usr/local/bin:{}", current_path)
-        };
-        c.env("PATH", new_path);
+        let home = std::env::var("HOME").ok();
+        c.env("PATH", macos_cli_path(&current_path, home.as_deref()));
     }
     c
+}
+
+/// Homebrew (Apple Silicon, Intel) and `~/.local/bin` ahead of `current`; `~/.local/bin` is where a no-sudo `jq` lands.
+#[cfg(target_os = "macos")]
+fn macos_cli_path(current: &str, home: Option<&str>) -> String {
+    let mut dirs = vec!["/opt/homebrew/bin".to_string(), "/usr/local/bin".to_string()];
+    if let Some(home) = home.filter(|h| !h.is_empty()) {
+        dirs.push(format!("{home}/.local/bin"));
+    }
+    if !current.is_empty() {
+        dirs.push(current.to_string());
+    }
+    dirs.join(":")
 }
 
 #[derive(serde::Serialize)]
@@ -1307,6 +1316,16 @@ pub async fn read_project_changelog(local_path: String) -> Result<String, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_cli_path_seeds_install_dirs_ahead_of_a_launchservices_path() {
+        assert_eq!(
+            macos_cli_path("/usr/bin:/bin:/usr/sbin:/sbin", Some("/Users/kim")),
+            "/opt/homebrew/bin:/usr/local/bin:/Users/kim/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        );
+        assert_eq!(macos_cli_path("", None), "/opt/homebrew/bin:/usr/local/bin");
+    }
 
     #[test]
     fn remote_host_accepts_hostname() {

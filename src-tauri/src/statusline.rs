@@ -930,6 +930,68 @@ mod tests {
         assert_eq!(after, cache, "AGY rewrote Claude Code's rate-limit cache");
     }
 
+    /// What `vm_stat` prints on a 16 GB Apple Silicon Mac: active + wired + compressor = 634000 pages of 16384 bytes, 60.5% of 17179869184 bytes.
+    const VM_STAT_16GB: &str = r#"#!/bin/sh
+cat <<'EOF'
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                7090.
+Pages active:                            252000.
+Pages inactive:                          243498.
+Pages speculative:                         2349.
+Pages wired down:                        186000.
+Pages occupied by compressor:            196000.
+EOF
+"#;
+
+    #[test]
+    fn macos_ram_is_the_held_pages_over_installed_memory_and_reads_the_size_once() {
+        let payload = r#"{"cwd":"/tmp/demo","model":"gemini-2.5-flash"}"#;
+        let env = [("OSTYPE", "darwin22".to_string())];
+        let cache = ".gemini/antigravity-cli/.aki-ram-cache";
+        let cache_fields = |home: &std::path::Path| -> Vec<String> {
+            std::fs::read_to_string(home.join(cache)).unwrap().split_whitespace().map(String::from).collect()
+        };
+
+        let name = ".gemini/antigravity-cli/ram_first.sh";
+        let files = [("bin/vm_stat", VM_STAT_16GB), ("bin/sysctl", "#!/bin/sh\necho 17179869184\n")];
+        let (line, home) = run_script_env(name, &gen(&test_config()), payload, &files, &env);
+        assert!(plain(&line).contains("\u{2685}60%"), "held pages over hw.memsize did not render 60%: {}", plain(&line));
+        assert_eq!(cache_fields(&home)[1..], ["60", "17179869184"], "the size was not kept in the cache line");
+
+        // An expired cache that already holds the size: `sysctl` fails here, so a re-read would blank the reading.
+        let name = ".gemini/antigravity-cli/ram_cached_size.sh";
+        let files = [("bin/vm_stat", VM_STAT_16GB), ("bin/sysctl", "#!/bin/sh\nexit 1\n"), (cache, "1 5 17179869184\n")];
+        let (line, home) = run_script_env(name, &gen(&test_config()), payload, &files, &env);
+        assert!(plain(&line).contains("\u{2685}60%"), "the cached size was not used: {}", plain(&line));
+        assert_eq!(cache_fields(&home)[1..], ["60", "17179869184"], "the refreshed line lost the cached size");
+    }
+
+    /// PATH `/bin:/usr/sbin:/sbin` stands for a Finder launch on macOS < 15 (no `/usr/bin/jq`): the control run proves jq is hidden, the seeded run that `$HOME/.local/bin/jq` is found.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_script_finds_a_user_installed_jq_when_the_launch_path_has_none() {
+        let real_jq = std::env::var("PATH")
+            .unwrap()
+            .split(':')
+            .map(|dir| std::path::Path::new(dir).join("jq"))
+            .find(|p| p.is_file())
+            .expect("jq on the test machine's PATH");
+        let jq_wrapper = format!("#!/bin/sh\nexec {} \"$@\"\n", real_jq.display());
+        let payload = r#"{"cwd":"/tmp/demo","model":"gemini-2.5-flash"}"#;
+        let files = [(".local/bin/jq", jq_wrapper.as_str())];
+        let launch_path = ("PATH", "/bin:/usr/sbin:/sbin".to_string());
+        let mut cfg = test_config();
+        cfg.fields.iter_mut().filter(|f| f.key == "ram").for_each(|f| f.enabled = false);
+
+        let control = [launch_path.clone(), ("OSTYPE", "linux-gnu".to_string())];
+        let (line, _) = run_script_env(".gemini/antigravity-cli/path_control.sh", &gen(&cfg), payload, &files, &control);
+        assert!(!plain(&line).contains("2.5-flash"), "jq was reachable without the seed, so this run proves nothing: {}", plain(&line));
+
+        let seeded = [launch_path, ("OSTYPE", "darwin22".to_string())];
+        let (line, _) = run_script_env(".gemini/antigravity-cli/path_seeded.sh", &gen(&cfg), payload, &files, &seeded);
+        assert!(plain(&line).contains("2.5-flash"), "the script did not find jq in $HOME/.local/bin: {}", plain(&line));
+    }
+
     // ---- helpers -------------------------------------------------------------------------
 
     /// Runs a script against a payload in a private $HOME. `name` is the invocation path (decides CC vs AG); `files` are HOME-relative fixtures.
@@ -953,7 +1015,7 @@ mod tests {
         run_script_aged(name, script, payload, files, env, &[])
     }
 
-    /// `run_script_env` with fixtures back-dated before the run: `aged` is (HOME-relative path, seconds old). A fixture named `bin/claude` replaces the always-failing stub.
+    /// `run_script_env` with fixtures back-dated by `aged` (HOME-relative path, seconds); `bin/claude` replaces the failing stub, and a `#!` fixture is made executable to shadow the real command.
     fn run_script_aged(
         name: &str,
         script: &str,
@@ -971,6 +1033,10 @@ mod tests {
                 std::fs::create_dir_all(parent).unwrap();
             }
             std::fs::write(&p, contents).unwrap();
+            if contents.starts_with("#!") {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
         }
         for (rel, age_secs) in aged {
             std::fs::OpenOptions::new()
@@ -2440,7 +2506,7 @@ mod tests {
     fn a_marker_block_edit_bumps_its_version() {
         // (marker, line that ends the block, pinned version, pinned FNV-1a of the block body after the marker line)
         let pins: [(&str, &str, u32, u64); 2] = [
-            (RLCACHE_MARKER, AGQUOTA_MARKER, 10, 0x5c7790bd205166f3),
+            (RLCACHE_MARKER, AGQUOTA_MARKER, 11, 0x5c7790bd205166f3),
             (AGQUOTA_MARKER, r#"_cwd="${JSON_CWD"#, 4, 0x1fb8107035028169),
         ];
         for (marker, end, pinned_version, pinned_hash) in pins {

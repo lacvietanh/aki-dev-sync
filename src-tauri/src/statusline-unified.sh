@@ -16,6 +16,9 @@
 # AGY kills a statusline that runs past 5 s, so every turn spawns as few processes as it can: one jq pass reads the payload, the rest is shell builtins (docs/feat/statusline-customizer.md § Process budget).
 input=$(cat)
 
+# Finder/Dock launches carry only the system PATH and macOS < 15 has no /usr/bin/jq; appended, so never shadowing: docs/feat/statusline-customizer.md § Runtime PATH.
+case "$OSTYPE" in darwin*) PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin" ;; esac
+
 # Which CLI is running us. One physical script is installed at both paths, so the invocation path is the identity: only AGY installs under ~/.gemini/. This never guesses from payload fields.
 case "$0" in
   */.gemini/*) CLI="AG" ;;
@@ -25,7 +28,7 @@ esac
 # Characters an account address may keep in a per-account file name; every other character becomes "_". The usage probe finds the files by this same rule.
 ACCOUNT_FILE_UNSAFE='[^A-Za-z0-9@._+-]'
 
-# aki-rlcache v10 - one quota cache per account, CC only. Expiry/account/staleness gates are a DESIGN LOCK: docs/feat/statusline-customizer.md § Quota cache.
+# aki-rlcache v11 - one quota cache per account, CC only. Expiry/account/staleness gates are a DESIGN LOCK: docs/feat/statusline-customizer.md § Quota cache.
 if [ "$CLI" = "CC" ]; then
   _rl_config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   _rl_now=$(date +%s)
@@ -386,6 +389,14 @@ fmt_eta() {
   else FMT_OUT="$(( $1 / 3600 ))h$(( ($1 % 3600) / 60 ))m"; fi
 }
 
+# Pages of one `vm_stat` row, read from the output captured in $_vm. Sets VM_PAGES, empty when the row is missing or not a number.
+vm_pages() {
+  VM_PAGES="${_vm##*$1:}"
+  VM_PAGES="${VM_PAGES%%.*}"
+  VM_PAGES="${VM_PAGES// /}"
+  case "$VM_PAGES" in ''|*[!0-9]*) VM_PAGES="" ;; esac
+}
+
 # `ps -o etime` reads [[dd-]hh:]mm:ss; 10# keeps 08 and 09 from parsing as octal. Sets ETIME_S, empty when unreadable.
 etime_seconds() {
   local t="${1// /}" d=0 h=0 m=0 s
@@ -552,22 +563,30 @@ if [ "$EN_ram" = 1 ]; then
   _now="${JSON_NOW:-$(date +%s)}"
   _ram_at=0
   _ram_old=""
-  [ -f "$_ram_cache" ] && IFS=' ' read -r _ram_at _ram_old < "$_ram_cache"
+  _ram_memsize=""
+  [ -f "$_ram_cache" ] && IFS=' ' read -r _ram_at _ram_old _ram_memsize < "$_ram_cache"
   case "$_ram_at$_ram_old" in ''|*[!0-9]*) _ram_at=0; _ram_old="" ;; esac
+  case "$_ram_memsize" in *[!0-9]*) _ram_memsize="" ;; esac
   mem_pct="$_ram_old"
   _ram_age=$(( _now - _ram_at ))
   if [ -z "$_ram_old" ] || [ "$_ram_age" -ge "$RAM_CACHE_TTL_S" ] || [ "$_ram_age" -lt 0 ]; then
-    [ -n "$_ram_old" ] && printf '%s %s\n' "$_now" "$_ram_old" 2>/dev/null > "$_ram_cache"
+    [ -n "$_ram_old" ] && printf '%s %s%s\n' "$_now" "$_ram_old" "${_ram_memsize:+ $_ram_memsize}" 2>/dev/null > "$_ram_cache"
     _ram_new=""
     if [[ "$OSTYPE" == "darwin"* ]]; then
-      _mp=$(memory_pressure 2>/dev/null)
-      case "$_mp" in
-        *"System-wide memory free percentage: "*)
-          _free="${_mp##*System-wide memory free percentage: }"
-          _free="${_free%%%*}"
-          case "$_free" in ''|*[!0-9]*) ;; *) _ram_new=$(( 100 - 10#$_free )) ;; esac
-          ;;
-      esac
+      # RAM held = active + wired + compressor pages, not memory_pressure's headroom; hw.memsize rides in the cache line: docs/feat/statusline-customizer.md § RAM reading.
+      _vm=$(vm_stat 2>/dev/null)
+      [ -z "$_ram_memsize" ] && _ram_memsize=$(sysctl -n hw.memsize 2>/dev/null)
+      case "$_ram_memsize" in ''|*[!0-9]*) _ram_memsize="" ;; esac
+      _vm_pagesize="${_vm#*page size of }"
+      _vm_pagesize="${_vm_pagesize%% *}"
+      vm_pages "Pages active"; _vm_active="$VM_PAGES"
+      vm_pages "Pages wired down"; _vm_wired="$VM_PAGES"
+      vm_pages "Pages occupied by compressor"; _vm_compressed="$VM_PAGES"
+      case "$_vm_pagesize" in ''|*[!0-9]*) _vm_pagesize="" ;; esac
+      if [ -n "$_vm_active" ] && [ -n "$_vm_wired" ] && [ -n "$_vm_compressed" ] && [ -n "$_vm_pagesize" ] && [ -n "$_ram_memsize" ] && [ "$_ram_memsize" -gt 0 ]; then
+        _ram_new=$(( ((_vm_active + _vm_wired + _vm_compressed) * _vm_pagesize * 100 + _ram_memsize / 2) / _ram_memsize ))
+        [ "$_ram_new" -gt 100 ] && _ram_new=100
+      fi
     elif [[ "$OSTYPE" == linux* ]] && [ -r /proc/meminfo ]; then
       _mt=0; _ma=0
       while IFS=': ' read -r _k _v _; do
@@ -578,7 +597,7 @@ if [ "$EN_ram" = 1 ]; then
     if [ -n "$_ram_new" ]; then
       mem_pct="$_ram_new"
       mkdir -p "${_ram_cache%/*}" 2>/dev/null
-      printf '%s %s\n' "$_now" "$mem_pct" 2>/dev/null > "$_ram_cache"
+      printf '%s %s%s\n' "$_now" "$mem_pct" "${_ram_memsize:+ $_ram_memsize}" 2>/dev/null > "$_ram_cache"
     fi
   fi
   # Static grey like the cache reading: whole-machine RAM is context, not something the ladder should escalate about mid-session.
