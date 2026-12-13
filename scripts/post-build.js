@@ -36,11 +36,11 @@ function renameNative(dmgDir, nativeName, arch) {
   const to = path.join(dmgDir, `${BRAND_SLUG}${FRIEND ? '-Installer' : ''}-v${version}.${buildNum}-${arch}.dmg`)
   fs.renameSync(from, to)
   console.log(`Renamed: ${from} → ${to}`)
-  const { windowSize, appPosition, applicationFolderPosition } = tauriConf.bundle.macOS.dmg
-  const centerX = Math.round(windowSize.width / 2)
+  const { appPosition, applicationFolderPosition } = tauriConf.bundle.macOS.dmg
+  // The top plate of the DMG background (dev/html-render/dmg-bg.html) is drawn for these two positions.
   injectIntoDmg(to, [
-    { src: path.join(appRoot, 'scripts/installer/README.png'), at: [centerX, 70] },
-    { src: path.join(appRoot, 'scripts/installer/RUN BETA.command'), at: [centerX, 288] },
+    { src: path.join(appRoot, 'scripts/installer/RUN BETA.command'), at: [appPosition.x, 122] },
+    { src: path.join(appRoot, 'scripts/installer/README.png'), at: [applicationFolderPosition.x - 4, 122] },
   ], [
     { name: `${productName}.app`, at: [appPosition.x, appPosition.y] },
     { name: 'Applications', at: [applicationFolderPosition.x, applicationFolderPosition.y] },

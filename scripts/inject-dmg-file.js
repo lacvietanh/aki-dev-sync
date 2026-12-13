@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { layoutFile, saveLayout } from './dmg-layout.js'
 
 const VALUE_SIZES = { long: 4, shor: 4, type: 4, bool: 1, comp: 8, dutc: 8 }
 
@@ -77,7 +78,7 @@ export function setIconPositions(dsStorePath, icons) {
   fs.writeFileSync(dsStorePath, store)
 }
 
-// Tauri's dmg bundler has no "extra files" option: convert the DMG to read-write, copy the files in, set every icon position, reseal.
+// Tauri's dmg bundler has no "extra files" option: convert the DMG to read-write, copy the files in, give it the window layout, set every icon position, reseal.
 export function injectIntoDmg(dmgPath, files, pinned = []) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dmg-inject-'))
   try {
@@ -92,7 +93,11 @@ export function injectIntoDmg(dmgPath, files, pinned = []) {
         fs.chmodSync(dest, fs.statSync(src).mode & 0o777)
       }
       const placed = files.filter((f) => f.at).map((f) => ({ name: path.basename(f.src), at: f.at }))
-      setIconPositions(path.join(mountPoint, '.DS_Store'), [...pinned, ...placed])
+      const dsStore = path.join(mountPoint, '.DS_Store')
+      // Tauri writes a .DS_Store only when it ran Finder, which it does only while no layout is saved for the current settings.
+      if (fs.existsSync(dsStore)) saveLayout(dsStore)
+      else fs.copyFileSync(layoutFile(), dsStore)
+      setIconPositions(dsStore, [...pinned, ...placed])
     } finally {
       execFileSync('hdiutil', ['detach', mountPoint, '-force'], { stdio: 'inherit' })
     }

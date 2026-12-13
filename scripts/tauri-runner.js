@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Smart Tauri CLI runner: finds free port (>=1420) & injects --config devUrl for dev; passes through other subcommands unchanged.
+// Smart Tauri CLI runner: finds free port (>=1420) & injects --config devUrl for dev; a DMG build skips Finder once its window layout is saved; other subcommands pass through unchanged.
 
 import net from 'net';
 import { execFileSync, spawn } from 'child_process';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { resolve, dirname } from 'path';
+import { layoutFile } from './dmg-layout.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
@@ -34,7 +35,17 @@ function spawnTauri(args, env = process.env) {
   proc.on('error', err => { console.error('[tauri-runner] error:', err.message); process.exit(1); });
 }
 
-if (subcommand !== 'dev') {
+// CI=true is Tauri's only switch for skipping the Finder script that lays out the DMG window (docs/ref/install-desktop.md § DMG window layout).
+function dmgBuildEnv() {
+  if (existsSync(layoutFile())) return { ...process.env, CI: 'true' };
+  console.log('[tauri-runner] DMG window layout not saved for the current tauri.conf.json settings: Finder opens a window this once to make it. Leave that window alone until it closes.');
+  return { ...process.env, CI: 'false' };
+}
+
+const bundlesFlag = rest.indexOf('--bundles');
+if (subcommand === 'build' && bundlesFlag >= 0 && rest[bundlesFlag + 1] === 'dmg') {
+  spawnTauri([subcommand, ...rest], dmgBuildEnv());
+} else if (subcommand !== 'dev') {
   spawnTauri(subcommand ? [subcommand, ...rest] : rest);
 } else {
   function isPortFree(port) {

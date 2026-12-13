@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+## [Unreleased]
+
+### Changed
+- **DMG builds no longer open a Finder window**, so a build running beside other work never takes the keyboard and a stray click cannot change the DMG window: `scripts/tauri-runner.js` sets `CI=true` (Tauri's switch for skipping its Finder layout script) while `scripts/installer/dmg-layout-<key>.DS_Store` holds the layout Finder made for the current `tauri.conf.json` DMG settings, and the inject step copies it into the volume. After a change to those settings, one build runs Finder again and saves the new layout.
+- **New DMG window (540×460)**: `RUN BETA` and `README.png` sit on a top plate marked as the recommended way, the app and Applications on a second plate, so the two files no longer cover the background text. The background is rendered from `dev/html-render/dmg-bg.html`, in English. A first DMG build with no saved layout no longer fails on an empty `CI` value.
+- `npm run test:dmg` tests the icon-position writer in `scripts/inject-dmg-file.js`: positions added and replaced, other records kept, Finder order, and a refusal for a full leaf or a file that is not a `.DS_Store`.
+
 ## [1.39.0] - 2026-12-13
 
 ### Added

@@ -25,6 +25,7 @@ const INFO = {
   'test:config': 'test reading and saving per-project settings; run after changing project settings code',
   'test:git-remote': 'test turning a git remote into the web page the Git dialog opens; run after changing that link',
   'test:tasks': 'test how typed notes and task text are kept and saved; run after changing the task list or notes field',
+  'test:dmg': 'test writing the icon positions into a DMG; run after changing scripts/inject-dmg-file.js',
   'gen-icon': 'rebuild every app icon from public/icon.png; run after replacing that image',
 }
 

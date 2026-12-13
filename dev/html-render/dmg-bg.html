@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- Source of dev/app-dmg-bg.png: dev/html-render/render.sh dmg-bg.html 540 460 dev/app-dmg-bg.png 540 -->
+<!-- The two light plates sit behind the Finder icons placed by src-tauri/tauri.conf.json (bundle.macOS.dmg) and scripts/post-build.js: RUN BETA (288,122), README (448,122), app (288,302), Applications (452,302). Finder draws icon labels in dark text, so every icon needs a light plate behind it. -->
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 540px; height: 460px; overflow: hidden; }
+  body {
+    position: relative; font-family: -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; color: #102040;
+    background:
+      radial-gradient(ellipse 300px 140px at 50% 8%, rgba(60,140,255,.24), transparent 70%),
+      radial-gradient(ellipse 420px 300px at 50% 45%, rgba(20,70,160,.45), transparent 75%),
+      linear-gradient(#061024, #020814);
+  }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(90,150,255,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(90,150,255,.055) 1px, transparent 1px);
+    background-size: 22px 22px; }
+  svg.deco { position: absolute; inset: 0; }
+  h1 { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font-size: 23px; font-weight: 800; letter-spacing: -.2px;
+    background: linear-gradient(90deg, #50aaff, #96d7ff); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 8px rgba(60,140,255,.45)); }
+  .sub { position: absolute; top: 44px; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 500; color: rgba(170,190,220,.9); }
+  .plate { position: absolute; left: 16px; width: 508px; height: 166px; border-radius: 18px; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+  .p1 { top: 70px; background: #def0fd; border: 2px solid #1f9d55; }
+  .p2 { top: 250px; background: #c4d6ea; }
+  .txt { position: absolute; left: 18px; width: 172px; }
+  .p1 .txt { top: 38px; }
+  .p2 .txt { top: 70px; }
+  .badge { display: inline-block; margin-bottom: 9px; padding: 3px 9px; border-radius: 10px; background: #1f9d55; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .3px; }
+  h2 { font-size: 13.5px; font-weight: 700; color: #102040; white-space: nowrap; }
+  .txt p { margin-top: 5px; font-size: 11.5px; line-height: 16px; color: #465670; }
+  .foot { position: absolute; top: 427px; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 500; color: rgba(140,160,190,.8); letter-spacing: .2px; }
+</style></head><body>
+  <div class="grid"></div>
+  <svg class="deco" width="540" height="460" viewBox="0 0 540 460" fill="none" stroke="rgba(90,160,255,.13)" stroke-width="1">
+    <path d="M30 70 h40 v22 h30"/><circle cx="102" cy="92" r="2"/>
+    <path d="M510 60 h-50 v-18 h-30"/><circle cx="428" cy="42" r="2"/>
+    <path d="M8 440 h60 v-12 h40"/><circle cx="110" cy="428" r="2"/>
+    <path d="M532 445 h-70 v-14 h-36"/><circle cx="424" cy="431" r="2"/>
+    <g stroke="rgba(110,170,255,.16)" stroke-width="1.2">
+      <circle cx="18" cy="38" r="10"/><circle cx="34" cy="31" r="14"/><circle cx="51" cy="38" r="9"/>
+      <rect x="490" y="24" width="38" height="28" rx="4"/>
+    </g>
+    <text x="497" y="43" fill="rgba(110,170,255,.18)" stroke="none" font-family="Menlo, monospace" font-size="11">&gt;_</text>
+  </svg>
+  <h1>Aki Remote Dev Sync</h1>
+  <div class="sub">Local ↔ Remote, sync code for AI workflow in seconds</div>
+
+  <div class="plate p1"><div class="txt">
+    <span class="badge">RECOMMENDED</span>
+    <h2>1. Double-click RUN BETA</h2>
+    <p>Installs and updates<br>Keeps granted permissions<br>README: step-by-step guide</p>
+  </div></div>
+
+  <div class="plate p2"><div class="txt">
+    <h2>2. Or drag and drop</h2>
+    <p>Drag the app onto<br>Applications</p>
+  </div></div>
+  <svg class="deco" width="540" height="460" viewBox="0 0 540 460" fill="none" stroke="#28467a" stroke-width="2.6" stroke-linecap="round">
+    <path d="M345 315 Q367 306 388 315" stroke-dasharray="7 5"/>
+    <path d="M380 309 L389 315 L381 322"/>
+  </svg>
+
+  <div class="foot">Vue 3 · Tauri v2 · rsync · ssh</div>
+</body></html>
