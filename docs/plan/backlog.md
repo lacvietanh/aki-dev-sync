@@ -13,9 +13,10 @@ Không còn — statusline đã apply lại xong (owner xác nhận 2026-09-27).
 
 ## Runtime ledger
 
-Còn mở sau đợt `/akiopen` 2026-12-12, cần một máy chạy macOS < 15. Ai đã tận mắt thấy chạy đúng thì mục đó đóng ngay, không test lại.
+Không còn mục mở.
 
-- **I1** (`docs/plan/done/fix-statusline-macos-jq-path.md`): trên macOS < 15 không có `/usr/bin/jq`, mở app từ Finder rồi bấm Apply trong Statusline Customizer, phải thành công. Máy dev chạy macOS 26 nên chỉ có test giả lập PATH của Finder (`macos_script_finds_a_user_installed_jq…`, `a_local_shell_sees_the_macos_install_dirs_in_both_modes`), chưa có chạy đầu-cuối.
+Đóng, 2026-12-14:
+- **I1** (`docs/plan/done/fix-statusline-macos-jq-path.md`): đóng bằng chứng minh cơ học bậc 3–5 (`coding.B3`), không cần máy macOS < 15. (1) LaunchServices trên macOS 12–14 truyền `HOME` + `PATH=/usr/bin:/bin:/usr/sbin:/sbin` không có `/usr/bin/jq` (macOS 15 mới ship sẵn). (2) Đường gọi đầy đủ đi qua đúng một phễu: `apply_statusline_config` (`src-tauri/src/statusline.rs:483`) → `run_remote_script_bounded("local")` → `remote_shell::spawn_shell` (`src-tauri/src/remote_shell.rs:116`) → `system::create_command("sh")` (`src-tauri/src/system.rs:6`), nơi `macos_cli_path()` luôn chèn `/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin` lên trước `PATH`; `statusline-unified.sh:20` cũng nối thêm 3 thư mục này khi `OSTYPE=darwin*`. (3) Chạy thử cơ học trên Mac này với `sysbin` tách riêng chứa symlink `/bin` + `/usr/bin` **loại trừ `jq`** và đặt `jq` duy nhất tại `$TEMP_HOME/.local/bin/jq`: control không seed trả `command -v jq` exit 1; nhánh Apply đã seed trả exit 0 và giải đúng `$TEMP_HOME/.local/bin/jq`; `statusline-unified.sh` chạy dưới `PATH=sysbin` thô (`OSTYPE=darwin21`) trả exit 0 và render đủ quota `75%`, khớp 3 unit test Rust cùng passed.
 
 Đóng, 2026-12-13:
 - **I2 — RAM trên statusline** (`task-1796408044518`): test `macos_ram_is_the_held_pages_over_installed_memory_and_reads_the_size_once` qua; công thức chạy trên `vm_stat` thật của Mac này ra 70% (11,1 / 16 GiB). Host Claude Code nhận block v11 khi mở app, host AGY khi bấm Apply.
