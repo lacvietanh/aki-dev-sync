@@ -11,7 +11,8 @@ import {
   adoptTabs,
   setTabPendingCmd,
 } from '../store/terminalTabsStore'
-import { projects, Toast } from '../store/projectStore'
+import { projects } from '../store/projectStore'
+import { toast } from '../services/popup'
 import { invoke } from '../utils/tauri'
 import { expandTerminalStack } from './useTerminalPanel'
 import { tabLiveness, startTabLivenessTracking, seedTabLiveness } from './usePtyTerminal'
@@ -69,7 +70,7 @@ function setPendingClaim(scope) {
     pendingClaimTimer = null
     if (pendingActivateScope.value === null) return
     clearPendingClaim()
-    Toast.fire({ icon: 'error', title: 'The Mac did not create the terminal tab.' })
+    toast({ icon: 'error', title: 'The Mac did not create the terminal tab.' })
   }, PENDING_CLAIM_TTL_MS)
 }
 

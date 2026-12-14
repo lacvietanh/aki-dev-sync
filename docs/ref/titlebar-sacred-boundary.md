@@ -24,12 +24,15 @@ This is not a soft guideline. Violating it breaks drag-to-move, hides critical c
 | Notification / toast | Positioned at `top-right` with `top: 0` | Use `top: 50px` or `bottom-end` position |
 | Scroll container | Content scrolls under the header | Add `padding-top: 42px` or use `margin-top: 42px` on the scroll root |
 
-## Why SweetAlert2 is safe
+## SweetAlert2 popup contract (`ui.B6`, `AkiTauri §1.6`)
 
-The app uses SweetAlert2 (Swal) for dialogs. SweetAlert2 centers modals in the viewport by default.
-On a typical window height (≥400px), the modal content always starts well below 42px. **No override needed.**
+All popups and toasts go through `src/services/popup.js` (dynamic `import('sweetalert2')`). SweetAlert2's default `.swal2-container` covers `inset: 0`, which would block dragging and minimize/close on the 42px titlebar while a confirm modal is open.
 
-If you add a `customClass` or position override to any Swal call, verify it does not push the backdrop or the box above y=42.
+`src/assets/main.css` enforces the boundary with tokens and zero `!important`:
+
+- `:root` defines `--dialog-inset-top: var(--titlebar-h)`, `--z-modal: 100`, `--z-dialog: 1060`, `--z-toast: 1100`.
+- `.swal2-container` sets `top: var(--dialog-inset-top); height: auto; z-index: var(--z-dialog);` and maps `--swal2-*` variables to project tokens on the container itself.
+- `body.swal2-toast-shown .swal2-container` offsets toasts below the titlebar with `--swal2-container-padding: calc(var(--dialog-inset-top) + 6px) 10px 0` (never `top ... !important`).
 
 ## CSS enforcement pattern
 

@@ -444,7 +444,8 @@ import { refreshIdeAvailability, projectDisplayName } from '../composables/usePr
 import { gitRefreshKey, diffRefreshKey } from '../composables/useBackgroundRefresh';
 import { refreshSettings } from '../store/refreshStore';
 import { scheduleExternalTermRescan } from '../composables/useExternalTerminals';
-import { Toast, ideAvailability, iconTimestamp, isRefreshing, registerExternalTerminalLaunch } from '../store/projectStore';
+import { ideAvailability, iconTimestamp, isRefreshing, registerExternalTerminalLaunch } from '../store/projectStore';
+import { toast } from '../services/popup';
 import { GLOBAL_SCOPE } from '../store/terminalTabsStore';
 import { projectIconSrc } from '../utils/projectIcon';
 import { copyText } from '../utils/clipboard';
@@ -810,7 +811,7 @@ async function openIdeLocal(ideName, path, projectId) {
     if (args) await invoke('macos_open', { args });
   } catch (e) {
     console.error(e);
-    Toast.fire({ icon: 'error', title: String(e).replace('Error: ', '') });
+    toast({ icon: 'error', title: String(e).replace('Error: ', '') });
   }
 }
 
@@ -891,7 +892,7 @@ function flashCopied(key) {
 // Copy path string with non-secure-context fallback for mobile companion.
 async function copyPath(text, flashKey) {
   if (await copyText(text)) flashCopied(flashKey);
-  else Toast.fire({ icon: 'error', title: 'Could not copy - select the path in the row and copy it by hand' });
+  else toast({ icon: 'error', title: 'Could not copy - select the path in the row and copy it by hand' });
 }
 
 async function copyLocalPath(project) {
@@ -913,10 +914,10 @@ async function openReportHtml(project) {
     });
     await invoke('macos_open', { args: [path] });
     // Notify user when report is opened on Mac host.
-    if (!nativeWindow) Toast.fire({ icon: 'success', title: 'Report opened on the Mac' });
+    if (!nativeWindow) toast({ icon: 'success', title: 'Report opened on the Mac' });
   } catch (e) {
     console.error('Failed to open REPORT.html', e);
-    Toast.fire({ icon: 'error', title: String(e).replace('Error: ', '') });
+    toast({ icon: 'error', title: String(e).replace('Error: ', '') });
   }
 }
 
@@ -926,7 +927,7 @@ async function openProjectRemoteTerminal(project) {
     openProjectRemoteTerminalTab(project, sshCmd);
   } catch (e) {
     console.error(e);
-    Toast.fire({ icon: 'error', title: String(e).replace('Error: ', '') });
+    toast({ icon: 'error', title: String(e).replace('Error: ', '') });
   }
 }
 
@@ -949,7 +950,7 @@ async function openIdeRemote(ideName, host, path, projectId) {
     }
   } catch (e) {
     console.error(e);
-    Toast.fire({ icon: 'error', title: String(e).replace('Error: ', '') });
+    toast({ icon: 'error', title: String(e).replace('Error: ', '') });
   }
 }
 

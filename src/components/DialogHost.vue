@@ -5,24 +5,18 @@
 
 <script setup>
 import { watch } from 'vue'
-import Swal from 'sweetalert2'
+import { fire, closeModal, showValidationMessage } from '../services/popup'
 import { pendingDialog, resolveDialog } from '../store/dialogStore'
 
 // Active dialog ID currently open on this screen (first-answer-wins dedup).
 let openId = null
-
-const SWAL_DEFAULTS = {
-  background: '#131317',
-  color: '#F3F4F6',
-  allowOutsideClick: false,
-}
 
 watch(
   pendingDialog,
   (d) => {
     if (!d) {
       // Close stale modal if cleared by another screen answering first.
-      if (openId && Swal.isVisible()) Swal.close()
+      if (openId) closeModal()
       openId = null
       return
     }
@@ -36,18 +30,18 @@ watch(
 
 async function showDialog(d) {
   const opts = {
-    ...SWAL_DEFAULTS,
+    allowOutsideClick: false,
     title: d.title,
     text: d.text,
     html: d.html,
     icon: d.icon,
     width: d.width,
     showCancelButton: true,
-    confirmButtonColor: d.confirmButtonColor,
-    cancelButtonColor: d.cancelButtonColor || '#374151',
-    confirmButtonText: d.confirmButtonText || 'OK',
-    cancelButtonText: d.cancelButtonText || 'Cancel',
   }
+  if (d.confirmButtonColor) opts.confirmButtonColor = d.confirmButtonColor
+  if (d.cancelButtonColor) opts.cancelButtonColor = d.cancelButtonColor
+  if (d.confirmButtonText) opts.confirmButtonText = d.confirmButtonText
+  if (d.cancelButtonText) opts.cancelButtonText = d.cancelButtonText
   if (d.background) opts.background = d.background
   if (d.color) opts.color = d.color
 
@@ -58,7 +52,7 @@ async function showDialog(d) {
     if (d.requireText) {
       opts.preConfirm = (val) => {
         if (val !== d.requireText) {
-          Swal.showValidationMessage(d.mismatchText || `Type "${d.requireText}" to confirm`)
+          showValidationMessage(d.mismatchText || `Type "${d.requireText}" to confirm`)
           return false
         }
         return val
@@ -70,7 +64,7 @@ async function showDialog(d) {
     opts.inputPlaceholder = d.inputPlaceholder || ''
   }
 
-  const result = await Swal.fire(opts)
+  const result = await fire(opts)
 
   // Ignore resolution if another screen already answered this dialog.
   if (!pendingDialog.value || pendingDialog.value.id !== d.id) return

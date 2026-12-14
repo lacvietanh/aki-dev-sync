@@ -19,6 +19,10 @@
 
 :root {
   --titlebar-h: 42px;
+  --dialog-inset-top: var(--titlebar-h);
+  --z-modal: 100;
+  --z-dialog: 1060;
+  --z-toast: 1100;
   /* One value for every row/header control height: .btn-tech, the 28px icon buttons, cell triggers, and (minus 4px breathing room) TerminalTabStrip's chips all derive from it. */
   --control-h: 28px;
   /* One radius for every button/input in the app — .btn-tech, .btn-cell-trigger, .btn-secondary/.btn-save/.btn-delete, .btn-modal-action, form fields. */
@@ -1260,7 +1264,7 @@ input:checked+.slider:before {
 /* Modal */
 .modal-overlay {
   position: fixed;
-  top: var(--titlebar-h);
+  top: var(--dialog-inset-top);
   left: 0;
   right: 0;
   bottom: 0;
@@ -1269,13 +1273,36 @@ input:checked+.slider:before {
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 100;
+  z-index: var(--z-modal);
   padding: 20px;
 }
 
-/* Titlebar sacred boundary for the toast (docs/plan/done/improve-jun24.md §3); !important beats sweetalert2.css's equal-specificity top-end rule regardless of style-tag injection order. */
-body.swal2-toast-shown .swal2-container.swal2-top-end {
-  top: var(--titlebar-h) !important;
+/* Dialog & toast (SweetAlert2) — ui.B6 + AkiTauri §1.6 + tauri.B1.
+   Variables live on .swal2-container (not :root) to beat SweetAlert2's injected :root block;
+   backdrop starts below the 42px titlebar; toasts offset via --swal2-container-padding without !important. */
+.swal2-container {
+  --swal2-backdrop: var(--shade-strong);
+  --swal2-background: var(--surface-raise);
+  --swal2-color: var(--text-light);
+  --swal2-border: 1px solid var(--border-card);
+  --swal2-border-radius: 8px;
+  --swal2-confirm-button-background-color: var(--accent-blue);
+  --swal2-confirm-button-color: var(--white);
+  --swal2-cancel-button-background-color: var(--gray-700);
+  --swal2-cancel-button-color: var(--text-light);
+  --swal2-timer-progress-bar-background: var(--accent-cyan);
+  --swal2-toast-background: var(--surface-raise);
+  --swal2-toast-border: 1px solid var(--border-card);
+  top: var(--dialog-inset-top);
+  height: auto;
+  z-index: var(--z-dialog);
+  backdrop-filter: blur(4px);
+}
+
+body.swal2-toast-shown .swal2-container {
+  --swal2-container-padding: calc(var(--dialog-inset-top) + 6px) 10px 0;
+  z-index: var(--z-toast);
+  backdrop-filter: none;
 }
 
 .modal-container {
@@ -1694,7 +1721,7 @@ body.swal2-toast-shown .swal2-container.swal2-top-end {
 }
 
 /* Glass effect opt-in (src/composables/useVisualEffects.js). Permanently-mounted chrome ships an
-   opaque surface by default (docs/plan/fix-idle-gpu-webkit-compositor.md — idle GPU cost from
+   opaque surface by default (docs/plan/done/fix-idle-gpu-webkit-compositor.md — idle GPU cost from
    backdrop-filter under always-running repaints); blur is restored only under html.fx-glass.
    Grouped here rather than at each base rule so every glass override is visible in one place. */
 html.fx-glass .dashboard-bottom {

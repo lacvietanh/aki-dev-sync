@@ -208,7 +208,8 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { invoke } from '../../utils/tauri';
-import { projects, Toast } from '../../store/projectStore';
+import { projects } from '../../store/projectStore';
+import { toast } from '../../services/popup';
 import { isHost } from '../../services/bridge';
 import BaseModal from './BaseModal.vue';
 import { STATUSLINE_COLORS, STATUSLINE_TIERS, swatchTitle } from '../../utils/statuslineColors';
@@ -612,7 +613,7 @@ async function repairCcStatusline(hosts, needsWrite) {
     if (!msg) return;
     status.err = failed.length > 0;
     status.msg = msg;
-    if (!props.show) Toast.fire({ icon: failed.length ? 'warning' : 'success', title: msg, timer: 6000 });
+    if (!props.show) toast({ icon: failed.length ? 'warning' : 'success', title: msg, timer: 6000 });
   } catch (e) {
     console.error('Statusline status check failed:', e);
   }

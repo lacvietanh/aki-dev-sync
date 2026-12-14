@@ -9,6 +9,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **DMG builds no longer open a Finder window**, so a build running beside other work never takes the keyboard and a stray click cannot change the DMG window: `scripts/tauri-runner.js` sets `CI=true` (Tauri's switch for skipping its Finder layout script) while `scripts/installer/dmg-layout-<key>.DS_Store` holds the layout Finder made for the current `tauri.conf.json` DMG settings, and the inject step copies it into the volume. After a change to those settings, one build runs Finder again and saves the new layout.
 - **New DMG window (540×460)**: `RUN BETA` and `README.png` sit on a top plate marked as the recommended way, the app and Applications on a second plate, so the two files no longer cover the background text. The background is rendered from `dev/html-render/dmg-bg.html`, in English. A first DMG build with no saved layout no longer fails on an empty `CI` value.
 - `npm run test:dmg` tests the icon-position writer in `scripts/inject-dmg-file.js`: positions added and replaced, other records kept, Finder order, and a refusal for a full leaf or a file that is not a `.DS_Store`.
+- **Popups and toasts now go through one shared wrapper (`src/services/popup.js`)**: SweetAlert2 loads dynamically instead of statically across components, theme styling maps `--swal2-*` variables to project tokens on `.swal2-container` with zero `!important`, and toasts defer while a confirm modal is open so a toast can never silently dismiss a confirmation.
+- **Historical CHANGELOG sections normalized** to Keep a Changelog order (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`), and `docs/index.md` / code comments synced with moved plan docs.
+
+### Fixed
+- **Confirm dialogs no longer cover the 42px titlebar**: `.swal2-container` now starts at `top: var(--dialog-inset-top)` (`var(--titlebar-h)`), keeping window drag, minimize and close interactive while a confirmation modal is open.
+- **Statusline quota tests no longer flake when live Mac RAM matches a tested percentage**: the five negative-percentage quota tests disable the `ram` field in their test config so host `vm_stat` output cannot collide with `!p.contains("60%")` / `"45%"` / `"30%"`.
 
 ## [1.39.0] - 2026-12-13
 
@@ -190,11 +196,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Project paths copy directly from their local/cloud icons.** Clicking either icon copies the complete path and briefly swaps it to a check mark, without adding another control to the project row.
 - **The OPEN popup's In-App Terminal action always creates a fresh project tab.** The project-row terminal button keeps its existing focus/reuse behavior, so the two entry points now match their distinct purposes.
 
-### Fixed
-- **The terminal tab strip now scrolls** with a plain mouse wheel and keeps the active tab in view, and the dock header shrinks to the window instead of stretching past it, so tabs beyond the visible edge are reachable in a narrow dock.
-- **Hardening after the terminal-stack audit.** `resolve_remote_path` now validates the host and enforces a connect/exec deadline; the statusline no longer dumps raw payloads (email, cwd, usage) to a shared `/tmp` path; statusline install patches `settings.json` first with same-directory temp files and stops on any failure, leaving script and settings untouched; remote-control secrets fail closed when OS entropy is unavailable instead of falling back to time/PID state; disabling remote control now guarantees an empty companion registry (no in-flight handshake can insert afterwards); Claude usage polling and cleanup resolve every cache from the selected `CLAUDE_CONFIG_DIR`, so identity and quota never mix across profiles; closing a PTY tab can no longer be resurrected by late output, and `kill_session` no longer holds the session map while waiting on the process. **Preserved**: default `$HOME/.claude` installs, other tabs' sessions/scrollback, and paired devices' credentials. **Action needed**: scripts already installed keep the old `/tmp` dump line until Statusline is Applied again from the app.
-- **Antigravity missing-tool notice re-arms every 5 minutes** instead of firing once per app run, so a host that gains or loses the tool is re-probed in long-lived sessions.
-
 ### Changed
 - **Refresh all now reloads `projects.json` and the SSH host list from disk first**, then refreshes every project, so config edits apply without restarting the app. A companion click forwards to the host, which owns disk access. Antigravity's binary-cache TTL is not covered by this.
 - **Terminal tabs are no longer capped.** `MAX_TABS`/`MAX_TABS_PER_SCOPE` are gone from the tab store and composable; the strip keeps its horizontal scroll.
@@ -202,6 +203,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **A project's background polling toggle is now a power icon under its icon in the project table**, the same control the usage monitors and the SYNC header use. It persists through the existing project-list writer, disables only background sync/git checks, and leaves every other project's state and all manual actions untouched.
 - **UI colors and static inline styles moved onto shared tokens/classes.** Every hex value with an exact token in the stylesheet or a `<style>` block now uses `var(--token)`, and six modals' static `style=` attributes became classes; rendering is intended to be identical. `npm run audit:ui` reports what remains. **Unverified at runtime** until the modals are opened once.
 - **The backlog now contains only open work.** Completed, rejected, and superseded entries were removed; remaining notes are grouped by readiness and ranked easiest-first.
+
+### Fixed
+- **The terminal tab strip now scrolls** with a plain mouse wheel and keeps the active tab in view, and the dock header shrinks to the window instead of stretching past it, so tabs beyond the visible edge are reachable in a narrow dock.
+- **Hardening after the terminal-stack audit.** `resolve_remote_path` now validates the host and enforces a connect/exec deadline; the statusline no longer dumps raw payloads (email, cwd, usage) to a shared `/tmp` path; statusline install patches `settings.json` first with same-directory temp files and stops on any failure, leaving script and settings untouched; remote-control secrets fail closed when OS entropy is unavailable instead of falling back to time/PID state; disabling remote control now guarantees an empty companion registry (no in-flight handshake can insert afterwards); Claude usage polling and cleanup resolve every cache from the selected `CLAUDE_CONFIG_DIR`, so identity and quota never mix across profiles; closing a PTY tab can no longer be resurrected by late output, and `kill_session` no longer holds the session map while waiting on the process. **Preserved**: default `$HOME/.claude` installs, other tabs' sessions/scrollback, and paired devices' credentials. **Action needed**: scripts already installed keep the old `/tmp` dump line until Statusline is Applied again from the app.
+- **Antigravity missing-tool notice re-arms every 5 minutes** instead of firing once per app run, so a host that gains or loses the tool is re-probed in long-lived sessions.
 
 ## [1.30.0] - 2026-09-12
 
@@ -214,14 +220,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **In-app terminal copy works again.** 1.29.0's unverified select-to-copy swallowed every left mousedown and replayed a synthetic event whose `detail` is 0, so xterm never started a selection; Option-drag and `⌘C` both had nothing to copy. The mouse is xterm's again. `⌘C` plus the selection stash from 1.28.1 are restored. OSC 52 stays (remote tools can still write the Mac clipboard; that path does not take the mouse). **Preserved**: the per-tab stash, redundant mouse-protocol re-arm suppression, and OSC 52 handler. **Unverified at runtime** until Option-drag then `⌘C` is confirmed on a Mac under `claude` over SSH.
 
 ## [1.29.0] - 2026-09-10
-
-### Changed
-- **The shared rule corpus is now called AkiDevRule everywhere in the app.** The App-icon menu still said "AkiClaudeDoc" and its Repo button pointed at a GitHub repo that no longer exists, so the Install button was the only half that still worked. Menu label, both buttons, the repo link, the Tauri command (`install_akiclaudedoc` -> `install_akidevrule`) and the checkout paths it probes were all renamed together, and the "not found" error is now in English like the rest of the UI instead of Vietnamese. Past CHANGELOG and plan entries keep the old name on purpose - they record what was true when written.
-- **Owner-local install now preserves macOS TCC grants across rebuilds.** `scripts/install-desktop.sh` creates/reuses `Aki Dev Sync Dev`, builds the arm64 `.app`, preserves entitlements while signing, then replaces `/Applications/Aki Dev Sync.app`; `docs/ref/install-desktop.md` is the app-specific lookup.
-- `docs/ref/macos-terminal-tcc-permissions.md`: PTY/`aki.devsync` only — folder Allow + spawn scope. Mechanism lookup: installed `~/.aki/akidevrule/docs/ref/macos-codesign-tcc.md` (`tauri.B7` is concise).
-- `GEMINI.md` and `CONTRIBUTING.md`: replaced the retired AkiClaudeDoc pointers with the installed `~/.aki/akidevrule/` source.
-- `scripts/post-build.js`: unified DMG naming with AWU/AIObox — `CARGO_TARGET_DIR`, rename only `{productName}_{version}_{arch}.dmg` for the minted version, arch tokens `arm` / `x64` / `uni`, absolute path + Finder reveal. Lookup: `/Volumes/DEV/Frameworks/Tauri/AkiTauri/ref/tauri-macos-dmg.md`.
-- **Remote Control dropdown slimmed** to on/off, the pairing code, and the URL list, with a single row opening the settings modal. The Tailscale HTTPS toggle moved into that modal.
 
 ### Added
 - **The project settings modal has a Project Icon section.** It shows the icon the app resolved for that project, a Reload Icon button, and help text spelling out exactly where the app looks: the candidate paths differ by detected project type (Tauri / Nuxt / web / other), the smallest existing candidate wins, and one over 250 KB means no icon at all rather than falling through to the next. Previously nothing in the UI said any of this, and there was no way to make the app notice an icon you had just added.
@@ -236,6 +234,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Terminal select-to-copy without holding Option, plus OSC 52.** A plain left-drag over a mouse-mode TUI (`claude`, `htop`, `tmux`, `vim` over SSH) now selects text and copies it to the clipboard on release, the same way Option-drag already did — a click still reaches the TUI unchanged. Remote tools can also write the Mac clipboard directly via `ESC ] 52` (`useTerminalCopy.js`). Code-complete, **unverified on real hardware** — see `docs/plan/done/terminal-select-to-copy-final.md` for the mechanism and the Mac+SSH test matrix still outstanding.
 - **Task Notes text limits unified.** `src/constants/taskLimits.js` is now the single source for every text-length cap (`TASK_TITLE_MAX`, `TASK_DETAIL_MAX`, `NOTES_MAX`, `GLOBAL_NOTE_MAX`), replacing five scattered literals across `NotesField.vue`, `TaskListPanel.vue`, `ProjectTasksModal.vue`, `GlobalNoteModal.vue`. Detail text and project/global notes grew room (1500 → 3000 and 1500 → 5000) since they were the tightest in practice; title and the global-note cap are unchanged.
 - **AGY pre-allow list grows to 100 entries.** Adds every script path the akiflow/akidevsync-notes skills invoke (`council-cost.sh`, `council-read.sh`, `council-verify.sh`, `scythe.sh`, `notes_cli.py`) plus the read-only commands `aki-mcp-sv`'s own shell allowlist already treats as safe (`pwd`, `tree`, `whoami`, `uniq`, `cut`, `top`, `nproc`, `lsblk`, `ip addr`, and the read-only `git` subcommands `describe`/`ls-remote`/`merge-base`/`shortlog`) that this app's seed list was missing.
+
+### Changed
+- **The shared rule corpus is now called AkiDevRule everywhere in the app.** The App-icon menu still said "AkiClaudeDoc" and its Repo button pointed at a GitHub repo that no longer exists, so the Install button was the only half that still worked. Menu label, both buttons, the repo link, the Tauri command (`install_akiclaudedoc` -> `install_akidevrule`) and the checkout paths it probes were all renamed together, and the "not found" error is now in English like the rest of the UI instead of Vietnamese. Past CHANGELOG and plan entries keep the old name on purpose - they record what was true when written.
+- **Owner-local install now preserves macOS TCC grants across rebuilds.** `scripts/install-desktop.sh` creates/reuses `Aki Dev Sync Dev`, builds the arm64 `.app`, preserves entitlements while signing, then replaces `/Applications/Aki Dev Sync.app`; `docs/ref/install-desktop.md` is the app-specific lookup.
+- `docs/ref/macos-terminal-tcc-permissions.md`: PTY/`aki.devsync` only — folder Allow + spawn scope. Mechanism lookup: installed `~/.aki/akidevrule/docs/ref/macos-codesign-tcc.md` (`tauri.B7` is concise).
+- `GEMINI.md` and `CONTRIBUTING.md`: replaced the retired AkiClaudeDoc pointers with the installed `~/.aki/akidevrule/` source.
+- `scripts/post-build.js`: unified DMG naming with AWU/AIObox — `CARGO_TARGET_DIR`, rename only `{productName}_{version}_{arch}.dmg` for the minted version, arch tokens `arm` / `x64` / `uni`, absolute path + Finder reveal. Lookup: `/Volumes/DEV/Frameworks/Tauri/AkiTauri/ref/tauri-macos-dmg.md`.
+- **Remote Control dropdown slimmed** to on/off, the pairing code, and the URL list, with a single row opening the settings modal. The Tailscale HTTPS toggle moved into that modal.
 
 ### Removed
 - **The "Claude Code Remote Host" selector is gone from the SSH Config modal.** It was left over from before each Agent Usage slot carried its own host, and it had quietly stopped working over Remote Control: it wrote the value directly instead of going through the mirrored action, so changing it from a phone never reached the host. Every remote slot already has its own host dropdown showing the resolved value. Nothing changes for anyone in practice - a host you previously picked is still remembered and still used, and a slot with no explicit host still falls back to it, or to the first entry in `~/.ssh/config` exactly as before.
@@ -272,15 +278,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [1.27.0] - 2026-08-18
 
+### Added
+- **`F12` toggles the pin (always on top, all spaces)**, equivalent to the titlebar pin button.
+
 ### Changed
 - **`F1` now snaps to the monitor the app is currently on**, via `currentMonitor()`, instead of always the topmost-leftmost monitor of the whole system - falls back to the old topmost-leftmost pick only when the current monitor can't be determined.
 - **`F2` is now a toggle** between `ultrawide` (1400px) and `narrow`, reading the last-applied width preset rather than one-way to 1400px - pressing it again returns to `narrow`.
 - **Terminal tabs dropped the default terminal glyph.** A pinned tab now shows the project icon instead, with the pin marker shrunk to an absolute overlay at its top-left corner - no new element added to the tab, per the Extreme Narrow UI rule.
 - **Agent Usage: removed the "Stale" badge and its tooltip.** Past the existing 10-minute threshold, the panel now shows only the data-age ("ago") text - no separate stale state or label.
 - **Task detail text limit raised from 500 to 1500 characters** in `TaskListPanel.vue` - since both Project Tasks and Global Note already share this one component, the change applies to both without touching either modal.
-
-### Added
-- **`F12` toggles the pin (always on top, all spaces)**, equivalent to the titlebar pin button.
 
 ## [1.26.0] - 2026-08-17
 
@@ -369,14 +375,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **The usage panel scales to 8 slots (4 rows)**, up from a hardcoded ceiling of 4. The old `ALL_TIER_ROWS` was a literal two-row array — anything past `tierCount 2` sliced past its end and rendered nothing. Row/slot generation is now derived from one bound (`MAX_TIER_ROWS` in `usageTierStore.js`); the account popup's opening corner is derived from a slot's grid position instead of a hardcoded A/B/C/D switch (so a bottom row opens upward instead of into the panel's scroll clip); and any slot beyond the original A-D defaults to local Claude Code, never a remote target with no host picked, which would show an empty-host error card.
 - **SimpleView: the phone companion now renders the PTY byte stream as a plain scrolling text stream** instead of mounting an xterm.js grid. The phone never receives `cols`/`rows` and never calls `term.resize()`, so a wide Mac viewport can no longer mangle output on a narrow screen. Cursor-up, line-erase and carriage-return are honoured; all other grid geometry is dropped.
 
-### Removed
-- **Antigravity Log Out button removed** from the Agent Usage panel. The contextual Log Out for the Antigravity IDE (`state.vscdb`) and the AG/CLI surface (`~/.gemini/`) is no longer available in the app.
-
 ### Changed
 - **The app-icon menu's usage picker is now a `Usage slots:` select (2/4/6/8)**, replacing two preset buttons capped at "1 row"/"2 rows" — a button per option would have widened the menu without limit as the row ceiling grows.
 - **Stick Top-Left now always spans the full height of its monitor's work area**, instead of measuring the project list's DOM content and sizing to fit it. The measurement function is removed; the window snaps to the top-left of the top-left-most connected monitor and takes that display's full work-area height (screen minus menu bar) every time, whether or not the project list has finished rendering yet.
 - **`remember` now captures the window's exact size and position instead of a preset choice**, and the ⌘1/⌘2 highlight reflects the session's last-applied preset rather than the saved bounds. Details: `docs/feat/window-presets.md`.
 - **Fixed a remembered window position landing on the wrong monitor on multi-monitor Macs with mismatched DPI.** Bounds are now captured and restored entirely in logical points; the key rename means remember must be turned back on once.
+
+### Removed
+- **Antigravity Log Out button removed** from the Agent Usage panel. The contextual Log Out for the Antigravity IDE (`state.vscdb`) and the AG/CLI surface (`~/.gemini/`) is no longer available in the app.
 
 ### Fixed
 - **The projects table's header no longer drifts out of alignment with its own columns.** The header row and every project row were each their own independent CSS grid that only happened to share the same column-width formula; a column sized from its own content (the SYNC column's button cluster) computed a different real pixel width in the header's own grid (short "SYNC" label) than in a row's grid (the full PUSH/DRY/PULL/LOG/gear cluster), so the two drifted apart. The header and every row are now `subgrid`s of one shared grid, so all of them are forced to agree on the same column widths.
@@ -446,12 +452,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [1.21.0] - 2026-07-27
 
-### Security
-- **A paired phone can no longer call arbitrary host functions.** The remote-gesture registry used to register *every* function a store module exported, not just the ones deliberately wrapped as remote actions - 16 internal functions were reachable, including the confirm-dialog opener, whose `html` argument is rendered as raw markup inside the Mac's app window. Wrapping a function as an action is now what registers it, so the exposed set is exactly the intended one.
-- **A paired phone can no longer invoke arbitrary backend commands.** The command bridge had no allowlist, so a companion could start a destructive sync directly and skip the type-the-project-name confirmation, which lives in the UI layer. There is now an explicit allowlist of read-only and gesture commands; everything else is refused with an error the companion can see. PUSH/PULL from the phone are unaffected - they route through host-side actions, so the confirmation still runs. The statusline and Claude-profile menu items, which write this Mac's config, are now hidden on the phone rather than opening a modal whose Apply could only fail.
-- **Remote host names are validated at four more entry points** (usage probe, usage provisioning, statusline check and apply). A host string beginning with `-` is read by `ssh` as an option and can execute a local command; the validation existed but four commands took the host as a direct argument and skipped it.
-- **Config backups no longer accumulate forever.** Each Claude-profile switch wrote a timestamped copy of `~/.claude/settings.json`, each containing the auth token in plain text, and nothing ever pruned them. The five most recent are kept (same for the `~/.zshrc` backups).
-
 ### Added
 - **Dock split into two independently collapsible stacks**: TERMINAL above LOG, each with its own collapse state. Collapsing the log stack no longer hides it entirely - it shrinks to one live line showing the latest log message.
 - **Terminal multi-tab**: `⌘T` new tab, `⌘W` close tab, `⌘⇧[` / `⌘⇧]` cycle tabs. Each tab carries its own exited badge (red icon tint), independent of every other tab.
@@ -498,23 +498,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Pairing survives an internal error.** Two locks in the companion server were taken in a way that made a single panic permanently break pairing and new connections, contradicting the rule the module's own comment states.
 - **The destructive-sync confirmation is in English**, like the rest of the app. It was the only Vietnamese copy in the product, on the one dialog that gates irreversible deletion.
 - Two feature docs still showed the forbidden blocking-subprocess pattern as current code, in the file the project's own guide names as the example to copy.
+- **Preserved:** Hover still opens the OPEN popup on the Mac exactly as before - tap support is added alongside it, not instead of it, and the popup's contents, ordering and positioning are unchanged.
+- **Preserved:** The SYNC switch still blocks every path that actually moves files: PUSH/PULL, the popup's Upload item, and background + manual remote-diff checks.
+- **Preserved:** COPY (local) stays enabled even when the project's folder is missing, and both COPY buttons keep their check-mark flash on success.
+- **Preserved:** Moving popup position into the component touches only that one field: every other `projectRuntime` key (sync state, git counts, epochs) is untouched, and removing one project cannot disturb another's popup position.
+- **Preserved:** The tab-cap check kept in the store as well as the caller, so a direct host-side call is still refused.
+- **Preserved:** The live external-Terminal count is a snapshot rebuilt wholesale from ONE scan per tick, so no project's badge can be cleared on another project's behalf; a failed scan leaves the previous counts standing rather than zeroing every badge.
+- **Preserved:** Closing one terminal tab leaves every other tab's shell and scrollback intact.
+- **Preserved:** Closing a project's last terminal tab drops you back to the global group and leaves every other project's tabs untouched (and the global group itself, whose own floor of ≥1 tab is unaffected).
+- **Preserved:** A notes-only Global Note save leaves the global task list untouched (and a task edit leaves the note text untouched).
+- **Preserved:** Editing global tasks cannot touch any project's tasks.
+- **Preserved:** Old `globalnote.json` files (content only) still load - the task list simply starts empty.
+- **Preserved:** Two Global Note edits arriving at once (Mac and phone) can no longer lose one of them: the read-modify-write is serialised, and it still patches only the fields present, so a content save leaves the task list intact and a task edit leaves the note text intact.
+- **Preserved:** Restricting what a phone may call did not remove any working companion feature: PUSH/PULL, terminal, project commands, SSH config editing, usage and the global note all still work from the phone, because each already routed through a host-side action or a read-only command.
+- **Preserved:** Stopping an unwatched usage monitor keeps its last reading cached, and stops only that monitor - every other host's and agent's monitor keeps polling untouched.
+- **Preserved:** Each sync's cancel registry stays keyed per project, so refusing a second concurrent sync for one project cannot cancel or block another project's run.
 
-### Preserved
-- Hover still opens the OPEN popup on the Mac exactly as before - tap support is added alongside it, not instead of it, and the popup's contents, ordering and positioning are unchanged.
-- The SYNC switch still blocks every path that actually moves files: PUSH/PULL, the popup's Upload item, and background + manual remote-diff checks.
-- COPY (local) stays enabled even when the project's folder is missing, and both COPY buttons keep their check-mark flash on success.
-- Moving popup position into the component touches only that one field: every other `projectRuntime` key (sync state, git counts, epochs) is untouched, and removing one project cannot disturb another's popup position.
-- The tab-cap check kept in the store as well as the caller, so a direct host-side call is still refused.
-- The live external-Terminal count is a snapshot rebuilt wholesale from ONE scan per tick, so no project's badge can be cleared on another project's behalf; a failed scan leaves the previous counts standing rather than zeroing every badge.
-- Closing one terminal tab leaves every other tab's shell and scrollback intact.
-- Closing a project's last terminal tab drops you back to the global group and leaves every other project's tabs untouched (and the global group itself, whose own floor of ≥1 tab is unaffected).
-- A notes-only Global Note save leaves the global task list untouched (and a task edit leaves the note text untouched).
-- Editing global tasks cannot touch any project's tasks.
-- Old `globalnote.json` files (content only) still load - the task list simply starts empty.
-- Two Global Note edits arriving at once (Mac and phone) can no longer lose one of them: the read-modify-write is serialised, and it still patches only the fields present, so a content save leaves the task list intact and a task edit leaves the note text intact.
-- Restricting what a phone may call did not remove any working companion feature: PUSH/PULL, terminal, project commands, SSH config editing, usage and the global note all still work from the phone, because each already routed through a host-side action or a read-only command.
-- Stopping an unwatched usage monitor keeps its last reading cached, and stops only that monitor - every other host's and agent's monitor keeps polling untouched.
-- Each sync's cancel registry stays keyed per project, so refusing a second concurrent sync for one project cannot cancel or block another project's run.
+### Security
+- **A paired phone can no longer call arbitrary host functions.** The remote-gesture registry used to register *every* function a store module exported, not just the ones deliberately wrapped as remote actions - 16 internal functions were reachable, including the confirm-dialog opener, whose `html` argument is rendered as raw markup inside the Mac's app window. Wrapping a function as an action is now what registers it, so the exposed set is exactly the intended one.
+- **A paired phone can no longer invoke arbitrary backend commands.** The command bridge had no allowlist, so a companion could start a destructive sync directly and skip the type-the-project-name confirmation, which lives in the UI layer. There is now an explicit allowlist of read-only and gesture commands; everything else is refused with an error the companion can see. PUSH/PULL from the phone are unaffected - they route through host-side actions, so the confirmation still runs. The statusline and Claude-profile menu items, which write this Mac's config, are now hidden on the phone rather than opening a modal whose Apply could only fail.
+- **Remote host names are validated at four more entry points** (usage probe, usage provisioning, statusline check and apply). A host string beginning with `-` is read by `ssh` as an option and can execute a local command; the validation existed but four commands took the host as a direct argument and skipped it.
+- **Config backups no longer accumulate forever.** Each Claude-profile switch wrote a timestamped copy of `~/.claude/settings.json`, each containing the auth token in plain text, and nothing ever pruned them. The five most recent are kept (same for the `~/.zshrc` backups).
 
 ## [1.20.0] - 2026-07-27
 
@@ -531,6 +535,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Existing monitor and slot settings carry over on upgrade** (on/off switches, LOCAL/REMOTE tab, AG/CC choice); old settings are read, never deleted.
 - **Switching a monitor off keeps its last reading** (marked cached) instead of losing it; other monitors are unaffected.
 - **Stale Claude Code cards now show an age** ("12m ago") instead of just "Stale", matching Antigravity's existing behavior.
+
+### Changed
+- **Upgrade note:** A remote path with a shell-unsafe character (quote, space, `$(...)`) now requires rsync 3.2.4+; the app refuses the operation with a message naming the character and rsync version rather than guessing. `brew install rsync` if you hit this.
+- **Upgrade note:** Upgrading re-files all cached Antigravity usage history by machine. This is a one-way move: rolling back to 1.19.0 afterward finds that history empty (not lost — 1.19.0 can't read the new layout). Claude Code readings, accounts, SSH hosts, projects, tasks and notes are untouched.
+- **Upgrade note:** Cached Antigravity readings older than 10 days are still pruned regardless of machine — the only cross-machine write left in that cache.
+- **Known limitation:** A phone's Project Config modal doesn't auto-close after removing a project from that phone. The removal itself works and mirrors everywhere; only the modal's own open state is still per-screen.
 
 ### Fixed
 - Changing a monitor's remote host no longer discards its previous reading — monitors can no longer be re-pointed at all.
@@ -589,17 +599,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - A panic under the remote-control relay's shared-state locks no longer disables remote control for the rest of the app run.
 - The update check now times out after 15 seconds instead of potentially holding a thread open forever on a captive portal.
 
-### Upgrade note
-- A remote path with a shell-unsafe character (quote, space, `$(...)`) now requires rsync 3.2.4+; the app refuses the operation with a message naming the character and rsync version rather than guessing. `brew install rsync` if you hit this.
-- Upgrading re-files all cached Antigravity usage history by machine. This is a one-way move: rolling back to 1.19.0 afterward finds that history empty (not lost — 1.19.0 can't read the new layout). Claude Code readings, accounts, SSH hosts, projects, tasks and notes are untouched.
-- Cached Antigravity readings older than 10 days are still pruned regardless of machine — the only cross-machine write left in that cache.
-
-### Security note
+### Security
 - The in-app terminal adds no new confirmation gate beyond the existing pairing token, since a paired device could already run arbitrary shell commands via DEV/BUILD. **Off** still cuts every device instantly.
 - A plain-HTTP (LAN) remote-control connection is unencrypted and the pairing token travels in the URL. The **On** switch turns amber and warns when copying a plain-HTTP address; only the Tailscale HTTPS address is encrypted.
-
-### Known limitation
-- A phone's Project Config modal doesn't auto-close after removing a project from that phone. The removal itself works and mirrors everywhere; only the modal's own open state is still per-screen.
 
 ---
 
@@ -616,6 +618,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - Statusline's `<20%` tier recolored to aquamarine for readability; app swatches and the script's ANSI codes now derive from one shared color table so they can't disagree.
 - The two "Apply to" checkboxes now look like checkboxes instead of color swatches.
 - Text selection is disabled across UI chrome (labels, tabs, headers, badges) and enabled where it matters (console output, git diff, changelog, project paths, emails, pairing code, statusline preview).
+- **Known limitation:** DEV/BUILD/REPORT still switch macOS Spaces when the browser/Terminal already has a window on another desktop — a macOS Mission Control behavior with no public API workaround. Fix: System Settings → Desktop & Dock → Mission Control → turn off "switch to a Space with open windows for the application".
 
 ### Fixed
 - The 700px narrow-mode stylesheet block had been dead code since 1.14.0 due to cascade ordering; it now takes effect again.
@@ -624,10 +627,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - Host's own relay connection was silently rejected on a dual-stack bind (`::ffff:127.0.0.1` not recognized as loopback); fixed by binding IPv4-only.
 - Config save, remove/new project, SSH host edit/undo/redo, refresh-interval save and the global note now update the Mac's live state when triggered from a companion, instead of only writing to disk.
 
-### Known limitation
-- DEV/BUILD/REPORT still switch macOS Spaces when the browser/Terminal already has a window on another desktop — a macOS Mission Control behavior with no public API workaround. Fix: System Settings → Desktop & Dock → Mission Control → turn off "switch to a Space with open windows for the application".
-
-### Security note
+### Security
 - A paired companion device can invoke any Tauri command on the host; there is no per-command allowlist, the pairing token is the sole gate. By design for now (not multi-tenant).
 
 ---
@@ -818,8 +818,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Collapsed Global Event Log is much shorter** (`main.css`, 120px → 92px → 55px after a second round of feedback - the 92px "~2 lines" estimate still read as too tall once visually tested). The expanded height (40vh) is unchanged.
 - **Claude Code Profile and Statusline Customizer modals now share the common `BaseModal` chrome** (`ClaudeProfileModal.vue`, `ClaudeSettingModal.vue`) instead of each carrying its own duplicated `Teleport`/`Transition`/backdrop/header markup and CSS - same look and behavior, ~180 fewer duplicated lines. `BaseModal` already backed every other modal in the app; these two were the last holdouts.
 - **Usage-ring tooltip opens upward instead of down-right** (`UsageCircle.vue`): the usage panel that hosts these circles (`AgentUsageSection.vue`) is a fixed-height box with `overflow-y: auto`, and a tooltip opening downward from a circle near the bottom of that box was clipped by the scroll container before it became visible. This is a global fix, not narrow-only - the clipping wasn't width-dependent. Also shrunk the tooltip's own footprint (170px → 130px wide, tighter internal gaps/font-sizes) so it reads as a compact hover card rather than a full panel.
-
-### Changed
 - **Claude Code usage docs consolidated from 11 files to 3** (~2.400 → ~460 dòng): `docs/arch/usage-claudecode.md` (kiến trúc đang chạy, viết lại - bản cũ chứa 5 chỗ tự đính chính inline), `docs/research/claudecode-usage-FINAL.md` (sự thật đã kiểm chứng + nhật ký đã-thử-đã-bỏ + bản đồ 8 file cũ ở §7), `docs/plan/claudecode-usage-cleanup-FINAL.md` (kế hoạch dọn code). **Các entry CHANGELOG cũ bên dưới còn trỏ tới 8 file đã xoá - cố ý không sửa**, vì CHANGELOG là sổ ghi lịch sử, không phải tài liệu sống; nội dung của chúng nằm ở research §7.
 
 ### Removed
@@ -858,17 +856,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 > đếm nó là đúng. R3 (không hỏi hộp thoại xoá trong push-only dir) giữ nguyên - nó độc lập với R2.
 > Phân tích đầy đủ: `docs/plan/done/push-only-paths.md` §1.2, §2, §9.
 
-### Fixed
-- **Migration off `sync_git` could reverse itself and start pushing `.git` on every project** (`projects.rs`, `useProjectConfig.js`): caught by self-audit before release. The migration deleted the `sync_git` key client-side, but `save_projects` deserializes into the typed `SyncProject`, so `#[serde(default = "default_true")]` wrote `"sync_git": true` straight back to `projects.json` - while the "already migrated" guard lived in **localStorage**, volatile state guarding durable data. Losing that flag re-ran the migration against a re-materialized `true` and stripped `.git/` out of `push_excludes` for every project at once. The field is now `Option<bool>` + `skip_serializing_if` (never written back once deleted), the flag is gone, and the migration is idempotent by construction. **What's preserved**: an already-migrated project is left completely untouched on later loads, so a user who deliberately removed `.git/` from their own `pull_excludes` does not get it forced back every launch.
-- **Delete-preview could show a truncated path** (`sync.rs`): `get_sync_delete_preview` stripped rsync's `deleting ` marker with `trim_start_matches`, which strips *repeatedly* - a file whose own path starts with `deleting ` lost both copies, putting a wrong path into the list the user reads before approving a destructive mirror sync. Now `strip_prefix`.
-
-### Removed
-- **Dead `get_project_files` command** (`git.rs`, `lib.rs`): zero frontend callers. It survived earlier review because the refactor below renamed its `sync_git` parameter to `include_git_entry`, which made it look maintained rather than unused.
-
 ### Changed
 - **Push-only paths now derive from exclude lists - the `.git` toggle is gone** (`sync.rs`, `useSync.js`, `useProjectConfig.js`, `ProjectTable.vue`): a "push-only path" is now simply a dir-entry (`.git/`, `.wrangler/`, …) present in `pull_excludes` but absent from `push_excludes` - no separate `sync_git` field, no hardcoded `.git` special-casing in `build_rsync_args`. This root-causes the long-standing "badge PUSH lights up with no local changes" complaint: `.git/index`/`FETCH_HEAD` churn from the app's own background `git status` calls was being counted as push-worthy. The status check (`rsync_change_files`) now excludes the **union** of `push_excludes ∪ pull_excludes` for both directions, so push-only dirs never register as changed - still carried on a real push, just not counted ("carried, not counted"). Mirror-push deletions confined entirely to a push-only dir auto-approve with a log line instead of popping the type-the-project-name dialog; deletions outside those dirs still confirm as before. A migration (`useProjectConfig.js`) converts each project's old `sync_git` boolean into the equivalent `.git/` entry in `push_excludes`/`pull_excludes`, touching only that one entry per project - the rest of each project's exclude lists is preserved byte-for-byte. Full design writeup: `docs/plan/push-only-paths.md`.
 - **The push-only rule is general - `.git/` is just its default instance.** Worth knowing before you edit an exclude list by hand: moving *any* directory into the push-only state (present in `pull_excludes`, absent from `push_excludes`) silently grants it two properties beyond "not pulled" - its churn stops counting toward the PUSH badge (R2), and deletions confined to it are auto-approved on a mirror push without the type-the-project-name dialog (R3). Both follow from the exclude pair alone; neither is spelled out in the config UI. `.git/` merely happens to be the directory every project already has in that state.
 - **What's preserved**: every project's exclude-list customizations outside the single migrated `.git/` entry; a project that had `sync_git` ON keeps pushing `.git` (now via `push_excludes` lacking `.git/`), one that had it OFF keeps not pushing it (now via `push_excludes` containing `.git/`). Verified two ways before release: the migration was replayed offline against the real 17-project `projects.json` (15 ON / 2 OFF - the ≥2-entities Regression Guard case, satisfied by real data), predicting a diff of exactly *17 × `sync_git` key removed, 2 × `.git/` added to `push_excludes`, nothing else*; then the app's first real launch was diffed against a pre-migration backup to confirm that prediction exactly.
+
+### Removed
+- **Dead `get_project_files` command** (`git.rs`, `lib.rs`): zero frontend callers. It survived earlier review because the refactor below renamed its `sync_git` parameter to `include_git_entry`, which made it look maintained rather than unused.
+
+### Fixed
+- **Migration off `sync_git` could reverse itself and start pushing `.git` on every project** (`projects.rs`, `useProjectConfig.js`): caught by self-audit before release. The migration deleted the `sync_git` key client-side, but `save_projects` deserializes into the typed `SyncProject`, so `#[serde(default = "default_true")]` wrote `"sync_git": true` straight back to `projects.json` - while the "already migrated" guard lived in **localStorage**, volatile state guarding durable data. Losing that flag re-ran the migration against a re-materialized `true` and stripped `.git/` out of `push_excludes` for every project at once. The field is now `Option<bool>` + `skip_serializing_if` (never written back once deleted), the flag is gone, and the migration is idempotent by construction. **What's preserved**: an already-migrated project is left completely untouched on later loads, so a user who deliberately removed `.git/` from their own `pull_excludes` does not get it forced back every launch.
+- **Delete-preview could show a truncated path** (`sync.rs`): `get_sync_delete_preview` stripped rsync's `deleting ` marker with `trim_start_matches`, which strips *repeatedly* - a file whose own path starts with `deleting ` lost both copies, putting a wrong path into the list the user reads before approving a destructive mirror sync. Now `strip_prefix`.
 
 ---
 
@@ -878,13 +876,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Usage monitor self-heals after macOS sleep/occlusion** (`useAgentUsage.js`): reset-time countdowns and quota bars used to freeze intermittently - sometimes recovering on their own, sometimes stuck until a manual webview reload - because WKWebView suspends/throttles `setInterval` while the window is fully occluded, minimized, or the machine sleeps, which silently stalls every poll-driven recovery layer underneath it. Two module-scoped listeners, shared by all three usage sources (AG/CC-local/CC-remote), now drive recovery: `visibilitychange`/`focus` triggers an immediate refresh the moment the window is looked at again, and a 7s watchdog heartbeat catches suspends that never flip `document.visibilityState` (pure occlusion). Investigated whether the new pin-across-Spaces window (1.11.0) was itself the trigger - it isn't (`useAppWindow.js` only touches window APIs, never the poll/IPC path); pinning just makes the window visible more often, so the freeze got *noticed* more, not caused more. Full writeup: `docs/plan/fix-usage-monitor-freeze.md`.
 - **Claude Code 5-hour bar now auto-refreshes at its own reset boundary** (`AgentUsage.vue`): mirrors the boundary-trigger Antigravity's `UsageCircle` already had - previously CC relied entirely on a server-script-side stale check that shared the same freeze exposure as the bug above.
 
+### Changed
+- **"New Project" moved next to the project count**: the button left the top header row entirely and now sits inline with "PROJECTS (n)" in the table header, kept icon-only with the same cyan `btn-tech-primary` styling plus a small persistent glow so it still reads as the primary create action at a glance.
+
 ### Fixed
 - **Antigravity usage probe had no timeout** (`agent_usage.rs`): a blackholed SSH connection or unresponsive local IDE RPC left `get_antigravity_usage`'s `wait_with_output()` blocking forever, permanently wedging the JS-side `isChecking` guard and freezing that source until an app relaunch - worse than the equivalent Claude Code path, which already had a 30s hard timeout. Generalized the CC timeout/kill/drain funnel (renamed `run_remote_script_timeout` → `run_interpreter_timeout`, parameterized by a new `Interpreter` enum) instead of writing a second copy, and routed AG through it with the same 30s ceiling.
 - **7-Day usage bar could silently vanish mid-session** (`provision-claudecode.sh`): the statusline cache hook (`aki-rlcache v2`) only preserved previously-cached `rate_limits` when a turn omitted the field entirely - a turn that *had* `rate_limits` (the normal case; current Claude Code only reports `five_hour`, no `seven_day`) still overwrote the whole cache file, clobbering a `seven_day` value the separate OAuth-poll recovery layer had just written. Hook bumped to v3: deep-merges `rate_limits` per-key instead of an all-or-nothing swap, and switched to an atomic (temp file + `mv`) write.
 - **`provision_agent_usage`/`force_sync_agent_usage` ran a blocking subprocess wait directly on the async executor** (`agent_usage.rs`): both were `async fn` but never wrapped their (up to 30s) blocking call in `spawn_blocking`, unlike every other command in this file - found while auditing the AG timeout fix. A worst case (several hosts retrying force-sync right after a sleep/wake, SSH still reconnecting) could starve tokio workers and delay unrelated IPC calls. Now wrapped identically to `get_agent_usage`/`logout_antigravity`.
-
-### Changed
-- **"New Project" moved next to the project count**: the button left the top header row entirely and now sits inline with "PROJECTS (n)" in the table header, kept icon-only with the same cyan `btn-tech-primary` styling plus a small persistent glow so it still reads as the primary create action at a glance.
 
 ---
 
@@ -905,10 +903,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [1.10.1] - 2026-07-15
 
-### Fixed
-- **Update dialog title showed a doubled "v" ("vv1.10.0")**: `newVersionAvailable` (`AppHeader.vue`) is set from GitHub's `tag_name`, which already carries a `v` prefix; `UpdateModal.vue`'s title template unconditionally prepended another one. Now a `displayVersion` computed strips any existing `v` before re-adding exactly one, and cargo/npm version fields - separately audited this release - never carry a `v` (see `CLAUDE.md` § Version string format).
-- **Statusline Customizer froze the entire app window on open**: the new auto-install check (below) ran `check_statusline_status`'s SSH/local probe as a plain synchronous `#[tauri::command]`, and `apply_statusline_config` called its blocking SSH loop directly inside an `async fn` without `spawn_blocking` - both block the command-dispatch thread, freezing window repaint and input for as long as the probe/apply takes. Also caught and fixed the same pre-existing class in `check_for_updates` (blocking `curl` on every app launch, no timeout). All three are now properly `async fn` + `tauri::async_runtime::spawn_blocking`, matching the pattern already used correctly elsewhere in this codebase (`git.rs`, `agent_usage.rs`). `CLAUDE.md` gets a new ABSOLUTE, zero-exception "never block the UI" rule so this class doesn't recur, pushed into the shared `AkiClaudeDoc` rule corpus as a new `RULE-stack-tauri.md` (this repo previously only had a copy-pasted "GLOBAL TAURI STACK" section, not a shared file).
-
 ### Added
 - **Update dialog "Release Page" button**: opens the GitHub release's `html_url` directly (new `releaseUrl` prop), alongside the existing "Download DMG" button.
 - **Update dialog re-downloads smarter**: clicking "Download DMG" now checks `~/Downloads` first (new `find_in_downloads` command) and opens the already-downloaded `.dmg` directly (mounting it) instead of re-triggering a browser download when the file is already present. Falls back to the browser download URL otherwise. Does not attempt to self-terminate the running app - the user still finishes the drag-to-Applications step manually.
@@ -919,6 +913,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ### Changed
 - **Versioning rule tightened (ABSOLUTE) after a real regression**: git tags had silently drifted from bare semver (`1.8.0`…`1.9.7`) to `v`-prefixed (`v1.9.8`, `v1.10.0`) partway through the project's history, which is exactly what caused the doubled-"v" UI bug above. `CLAUDE.md` now states explicitly that the version *attribute itself* (`package.json`, `Cargo.toml`, git tags) must never contain a `v` prefix - display-only `v` (UI badges, GitHub Release titles) is unaffected and always was fine. Same rule pushed into the shared `AkiClaudeDoc` rule corpus (`RULE-release.md`) so it applies to every Aki project, not just this one. This release's tag is cut bare (`1.10.1`, not `v1.10.1`) to restore the original convention.
+
+### Fixed
+- **Update dialog title showed a doubled "v" ("vv1.10.0")**: `newVersionAvailable` (`AppHeader.vue`) is set from GitHub's `tag_name`, which already carries a `v` prefix; `UpdateModal.vue`'s title template unconditionally prepended another one. Now a `displayVersion` computed strips any existing `v` before re-adding exactly one, and cargo/npm version fields - separately audited this release - never carry a `v` (see `CLAUDE.md` § Version string format).
+- **Statusline Customizer froze the entire app window on open**: the new auto-install check (below) ran `check_statusline_status`'s SSH/local probe as a plain synchronous `#[tauri::command]`, and `apply_statusline_config` called its blocking SSH loop directly inside an `async fn` without `spawn_blocking` - both block the command-dispatch thread, freezing window repaint and input for as long as the probe/apply takes. Also caught and fixed the same pre-existing class in `check_for_updates` (blocking `curl` on every app launch, no timeout). All three are now properly `async fn` + `tauri::async_runtime::spawn_blocking`, matching the pattern already used correctly elsewhere in this codebase (`git.rs`, `agent_usage.rs`). `CLAUDE.md` gets a new ABSOLUTE, zero-exception "never block the UI" rule so this class doesn't recur, pushed into the shared `AkiClaudeDoc` rule corpus as a new `RULE-stack-tauri.md` (this repo previously only had a copy-pasted "GLOBAL TAURI STACK" section, not a shared file).
 
 ---
 
@@ -946,26 +944,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [1.9.6] - 2026-07-09
 
+### Changed
+- **Force-sync give-up debug alert is now `--debug`-only (was shown to every user in 1.9.5)**: the raw prompt + stderr `Swal` dump reads as a crash to a normal user - a fresh install with no cache yet, or a reset-boundary give-up, would blast it with nothing the user did wrong. `showForceSyncDebugAlert` in `useAgentUsage.js` is now gated behind `_isDebugMode`, so it surfaces only when the operator explicitly ran with `--debug`; normal builds keep only the existing inline red error text. (The 1.9.5 `Added` entry that introduced the always-on alert is superseded.)
+- **Force-sync now escalates its shell stderr to ERROR on failure paths, so the empty-`/usage` diagnostic survives a production (non-`--debug`) run**: the `[SHELL:force-sync] run_usage: EMPTY stdout - claude stderr=…` line (the one clue to *why* `/usage` came back empty) was emitted via `log_shell_stderr` at `debug` level, which the logger suppresses in production - so every real occurrence of the `no_pct_match`/`raw_len=0` bug left no trace. Added `log_shell_stderr_error` (`agent_usage.rs`), wired into the three force-sync failure sites (empty stdout, parse-failed, json-error), which dumps every stderr line at ERROR; the happy path stays `debug` (no new log spam on a successful sync).
+- **Instrumentation note:** Architectural docs (`usage-claudecode.md`) intentionally **not** rewritten in this release: the JSON path is validated on a healthy run and wired with a text fallback, but the one case it cannot be proven against without a live reproduction - does the JSON survive at the exact moment `/usage` is empty - is now trapped by the new `reset_source`/`json_resets_at` diagnostics (logged at ERROR on failure). Docs get their single, definitive update once a real empty-`/usage` occurrence is captured with the JSON outcome beside it.
+
 ### Fixed
 - **5-Hour reset time showed the 7-Day reset (a misleading "~5 days from now" countdown) when the 5h window sat idle**: Claude Code reports `five_hour.resets_at == seven_day.resets_at` when the 5h window is at 0% with no fresh API traffic to establish a real boundary (observed after leaving the app running overnight - `rl 5h=[pct=0 resets_at=1783998000] 7d=[pct=35 resets_at=1783998000]`). The `cc5hResetsAt` computed in `AgentUsage.vue` now returns `null` when the 5h `resets_at` exactly equals the 7d `resets_at`, so the 5h reset line falls into its existing N/A state instead of drawing a bogus multi-day reset. Self-heals the moment real traffic writes a distinct 5h boundary. Not a parsing bug - `get-claudecode-usage.sh` faithfully copies whatever Claude reports; this is a display-layer guard.
 - **Provision retry storm: an empty `claude auth status` made the provision script exit 1, so the JS caller retried it every 30s forever (264 occurrences observed in one log)**: `provision-claudecode.sh` ended on `[ "$AUTH_JSON" != '{}' ] && printf … > auth-cache`, making the whole script's exit status hostage to that test - an empty auth (`{}`) returned exit 1 even though the actual provisioning contract (the statusline patch) had already succeeded above. `useAgentUsage.js` flipped `provisioned=false` on any provision error and let the next poll re-run it, so a Mac where `claude auth status` returns `{}` re-provisioned on every tick. Fix is scoped, not a blanket `exit 0` band-aid: (1) the script now `exit 0`s unconditionally (auth caching is a best-effort side task, decoupled from the exit code) but **surfaces** an empty auth as a `[SHELL:provision]` stderr diagnostic - a real signal that correlates with the empty-`/usage` bug, so it is logged, never silently swallowed; (2) `provision_agent_usage` (`agent_usage.rs`) now logs non-empty provision stderr at ERROR even on success, so that diagnostic reaches `usage.log` in production; (3) `useAgentUsage.js` bounds provision retries at `MAX_PROVISION_RETRIES=3` so a genuinely down host can still be picked up when it returns, but never storms.
 
 - **Bug B (`/usage` intermittently returns empty → force-sync gives up → `no_pct_match`/`raw_len=0`) now recovers via the native `rate_limit_event`**: the force-sync pipeline hinged entirely on scraping `claude -p /usage` *text*, which intermittently comes back empty (captured 56m and 2h36m before a reset - transient, self-correcting; the earlier "only at a reset boundary" theory is **disproven**). Proven empirically on Mac that headless `claude -p` does **not** fire the statusLine hook, and - the fix - that `claude -p '…' --output-format json` carries `rate_limit_info.resetsAt` (server-truth, real epoch, no year-guessing) for the currently-binding window in the turn's **own** response, independent of the fragile `/usage` text render (validated live: `resetsAt` matched the cache's server-truth exactly). The probe in `force-sync-claudecode.sh` now runs with `--output-format json` and exports `CLAUDE_SYNC_JSON_RESETS_AT`/`_TYPE`; `force-sync-parse.py` uses the JSON `resetsAt` as the **authoritative** five_hour reset (falling back to the text scrape), and - the Bug B recovery - when `/usage` text is empty but the JSON gives a five_hour reset, writes the reset and **preserves the last-known percentage** instead of giving up. `seven_day` is untouched (still statusLine-hook-owned). Degrades exactly as before only when BOTH the text and the JSON are empty (a genuinely dead/unauthenticated CLI), which is now distinguishable in the log (`reset_source`, `json_resets_at`). Research: `docs/research/claude-headless-rate-limit-event-2026-07-09.md`.
 
-### Changed
-- **Force-sync give-up debug alert is now `--debug`-only (was shown to every user in 1.9.5)**: the raw prompt + stderr `Swal` dump reads as a crash to a normal user - a fresh install with no cache yet, or a reset-boundary give-up, would blast it with nothing the user did wrong. `showForceSyncDebugAlert` in `useAgentUsage.js` is now gated behind `_isDebugMode`, so it surfaces only when the operator explicitly ran with `--debug`; normal builds keep only the existing inline red error text. (The 1.9.5 `Added` entry that introduced the always-on alert is superseded.)
-- **Force-sync now escalates its shell stderr to ERROR on failure paths, so the empty-`/usage` diagnostic survives a production (non-`--debug`) run**: the `[SHELL:force-sync] run_usage: EMPTY stdout - claude stderr=…` line (the one clue to *why* `/usage` came back empty) was emitted via `log_shell_stderr` at `debug` level, which the logger suppresses in production - so every real occurrence of the `no_pct_match`/`raw_len=0` bug left no trace. Added `log_shell_stderr_error` (`agent_usage.rs`), wired into the three force-sync failure sites (empty stdout, parse-failed, json-error), which dumps every stderr line at ERROR; the happy path stays `debug` (no new log spam on a successful sync).
-
-### Instrumentation note
-- Architectural docs (`usage-claudecode.md`) intentionally **not** rewritten in this release: the JSON path is validated on a healthy run and wired with a text fallback, but the one case it cannot be proven against without a live reproduction - does the JSON survive at the exact moment `/usage` is empty - is now trapped by the new `reset_source`/`json_resets_at` diagnostics (logged at ERROR on failure). Docs get their single, definitive update once a real empty-`/usage` occurrence is captured with the JSON outcome beside it.
-
 ---
 
 ## [1.9.5] - 2026-07-08
-
-### Fixed
-- **Force-sync "resets" parser never matched current CLI output - silently zeroed `resets_at` and burned a probe session every single sync**: `claude -p /usage` now prints `"resets Jul 14 at 9:59am"` (word "at", no comma, minutes omitted when on the hour - e.g. `"resets Jul 14 at 10am"`), but the regex in both `force-sync-claudecode.sh` (2 call sites) and `force-sync-parse.py` still required the older `"resets Jul 14, 9:59am"` comma format. Every real `/usage` response therefore failed the reset-time match: `probe_decision` always came back `YES` (burning a real quota-consuming probe session on every force-sync, even when the reset time was already valid), and the parser silently wrote `resets_at: 0` to the cache instead of the real timestamp - no red error (the `pct` field still parsed fine), just a quietly broken 5-hour countdown. Found via a real Mac `usage.log` capture (not reproduced synthetically). Regex now accepts both the comma and "at" separators with optional minutes: `resets\s+([a-zA-Z]+\s+\d+)(?:,|\s+at)\s+(\d+)(?::(\d+))?\s*([ap]m)`. Root cause of the separate `parse_error=no_pct_match` (empty CLI output) case is still open - see `docs/plan/claudecode-oauth-usage-p3.md`.
-- **COPY remote path / open remote IDE froze the whole UI for a few seconds**: `copyRemotePath` (`ProjectTable.vue`) called `resolveRemoteFullPath`, which fired a fresh blocking SSH round-trip (`resolve_remote_path`, `system.rs`) on every click, even though it only needed to copy the already-known `remote_path` string. Two fixes: (1) `copyRemotePath` now copies `project.remote_path` verbatim (mirrors `copyLocalPath`) - `~` is a valid, portable path on the remote (shells/scp/rsync expand it there), so no network round-trip is needed at all. (2) `resolve_remote_path` (still used by remote IDE-open) changed from a plain `pub fn` to `pub async fn` wrapped in `tauri::async_runtime::spawn_blocking`, so the SSH call no longer runs on Tauri's main thread - the UI stays responsive even on the first IDE-open per host. `resolveRemoteFullPath` also gained a `(host, path)` result cache so repeated IDE-opens skip the SSH round-trip entirely after the first resolve. See `docs/plan/done/fix-copy-remote-path-blocking.md`.
 
 ### Added
 - **Force-sync give-up now shows a debug alert with the actual prompt + raw output**: when Claude Code usage force-sync exhausts its retries, the UI previously only showed a one-line red error (e.g. `parser did not parse (parse_error=no_pct_match)`) with no way to see what was actually run. `useAgentUsage.js` now fires a `Swal` on final give-up (once, not per retry) showing the host, the exact command run (`claude --model haiku -p /usage`), the error, and - when available - the parser's `parse_error` and a preview of the raw output, so the failure is debuggable directly from a shipped build without digging through log files. Root cause of `no_pct_match` itself is still open - see `docs/plan/claudecode-oauth-usage-p3.md`.
@@ -973,6 +965,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ### Changed
 - **Force-sync `run_usage()` now captures `claude`'s stderr instead of discarding it - the intermittent empty-output failure (`parse_error=no_pct_match`, `raw_len=0`) is finally diagnosable**: that failure only happens at a quota-reset boundary while no Claude Code session is running on the target host - nothing keeps `~/.claude/rate-limits-cache.json` warm and claude's backend hasn't populated the new window yet, so `claude -p /usage` prints nothing. The probe path in `force-sync-claudecode.sh` is the intended recovery, but a single probe + single re-read doesn't always catch it (this is the heavier variant of the already-documented reset-boundary case in `docs/arch/usage-claudecode.md` §266). Until now `run_usage()` ran `claude … 2>/dev/null`, so every occurrence left zero trace of *why* claude produced nothing. It now redirects stderr to a temp file and logs `run_usage: EMPTY stdout - claude stderr=…` **only when stdout is empty** (surfacing auth failure / timeout / hard rate-limit / claude-not-found); the normal path gains no new log line, and the two redundant `run_usage: using zsh -lc …` lines were dropped. No shell-level retry was added - `useAgentUsage.js` already auto-retries force-sync up to `MAX_FORCESYNC_RETRIES` on the next poll tick. Confirmed not reproducible on the dev Mac (0/40 forced local runs - the machine always has a live session keeping the cache warm); root cause still pending a real captured stderr. See `docs/plan/claudecode-oauth-usage-p3.md`.
+
+### Fixed
+- **Force-sync "resets" parser never matched current CLI output - silently zeroed `resets_at` and burned a probe session every single sync**: `claude -p /usage` now prints `"resets Jul 14 at 9:59am"` (word "at", no comma, minutes omitted when on the hour - e.g. `"resets Jul 14 at 10am"`), but the regex in both `force-sync-claudecode.sh` (2 call sites) and `force-sync-parse.py` still required the older `"resets Jul 14, 9:59am"` comma format. Every real `/usage` response therefore failed the reset-time match: `probe_decision` always came back `YES` (burning a real quota-consuming probe session on every force-sync, even when the reset time was already valid), and the parser silently wrote `resets_at: 0` to the cache instead of the real timestamp - no red error (the `pct` field still parsed fine), just a quietly broken 5-hour countdown. Found via a real Mac `usage.log` capture (not reproduced synthetically). Regex now accepts both the comma and "at" separators with optional minutes: `resets\s+([a-zA-Z]+\s+\d+)(?:,|\s+at)\s+(\d+)(?::(\d+))?\s*([ap]m)`. Root cause of the separate `parse_error=no_pct_match` (empty CLI output) case is still open - see `docs/plan/claudecode-oauth-usage-p3.md`.
+- **COPY remote path / open remote IDE froze the whole UI for a few seconds**: `copyRemotePath` (`ProjectTable.vue`) called `resolveRemoteFullPath`, which fired a fresh blocking SSH round-trip (`resolve_remote_path`, `system.rs`) on every click, even though it only needed to copy the already-known `remote_path` string. Two fixes: (1) `copyRemotePath` now copies `project.remote_path` verbatim (mirrors `copyLocalPath`) - `~` is a valid, portable path on the remote (shells/scp/rsync expand it there), so no network round-trip is needed at all. (2) `resolve_remote_path` (still used by remote IDE-open) changed from a plain `pub fn` to `pub async fn` wrapped in `tauri::async_runtime::spawn_blocking`, so the SSH call no longer runs on Tauri's main thread - the UI stays responsive even on the first IDE-open per host. `resolveRemoteFullPath` also gained a `(host, path)` result cache so repeated IDE-opens skip the SSH round-trip entirely after the first resolve. See `docs/plan/done/fix-copy-remote-path-blocking.md`.
 
 ---
 
@@ -1014,17 +1010,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Git Modal: PULL button** - `commit`/`push`/`fetch` existed but `pull` was missing entirely; added `runGitPull` (`useGit.js`) and a PULL button next to FETCH/PUSH.
 - **Git Modal: real command output as feedback** - commit/push/pull/fetch previously only surfaced their result as a line in the global console; the modal's own status pane just got silently overwritten by the next `git status` refresh, so you never actually saw what push/pull/fetch printed. Now the modal displays each action's actual stdout/stderr (colors included, via `-c color.ui=always`) the same way a terminal would, and the status-badge refresh that follows runs silently in the background instead of clobbering it (`fetchGitStatus(id, silent, updateModalLog)` gained an `updateModalLog` flag). The ANSI-to-HTML converter also gained blue/magenta and a catch-all for stray escape codes, since fetch/push/pull use more of the color palette than plain `git status`.
 
+### Changed
+- **De-duplicated the count-badge overlay markup**: the GIT/PUSH/PULL buttons each repeated the same `sync-btn-wrap` + `sync-count-badge` block inline. Extracted into `CountBadgeWrap.vue` (`count` prop + default slot); all three call sites and the shared CSS now live in one place.
+- **De-duplicated legacy-baseline-path and appDataDir-caching logic in `sync.rs`**: `~/.aki/devsync-baselines` was reconstructed independently in three spots (`baseline_dir`'s fallback, `legacy_baseline_path`, and the new `cleanup_legacy_baselines`) - collapsed into one `legacy_baseline_dir()`. Likewise the "cache appDataDir into the `APP_DATA_DIR` OnceLock" snippet was copy-pasted across `run_sync`, `check_sync_status`, and `cleanup_legacy_baselines` - collapsed into one `ensure_app_data_dir()`.
+- **De-duplicated `useGit.js`'s fetch/push/pull/commit bodies**: each was a near-identical copy of "set loading, log, invoke, log result, refresh status, catch/log/rethrow." Collapsed into a shared `runGitAction(project, verb, steps)` runner (`steps` is a list of arg-arrays so commit's `add -A` + `commit -m` still works as two steps); the four exports are now thin one-liners.
+- **De-duplicated remote-path resolution in `ProjectTable.vue`**: `openIdeRemote`'s inline `~`/`$HOME` resolution is now `resolveRemoteFullPath(host, path)`, shared with the new remote COPY button instead of being reimplemented.
+
 ### Fixed
 - **SSH/local "Open Terminal" spawned two windows on a cold start**: `tell application "Terminal" to do script "..."` always opens a *new* window for the command, but when Terminal.app wasn't already running, macOS's own app-launch behavior threw up a second, unrelated default window (home directory) as a side effect of `tell application` implicitly launching it - racing the `do script` window. `open_remote_subprocess`'s `terminal` case and `run_project_command` (`src-tauri/src/system.rs`) now share a new `open_terminal_with_command` helper that checks whether Terminal was running *before* acting: if it had to launch Terminal itself, it waits briefly and reuses that freshly-created window (`in window 1`) instead of letting `do script` spawn a second one; if Terminal was already running, behavior is unchanged (a fresh window per open, as before). Also calls `activate` so the new/reused window comes to the front.
   - The local **Terminal** button in the OPEN popup still had this bug after the above fix - it called `macos_open` (`open -a Terminal <path>`) directly instead of going through `open_terminal_with_command`. New `open_local_terminal` command routes it through the same helper.
   - The fixed-`delay 0.5` wait for Terminal's own default window to appear was itself a race on a slow shell startup (heavy `.zshrc`: nvm, conda, etc.) - if the window wasn't up yet when checked, `do script` would open a second window anyway, and the slow default window would still appear moments later (exactly "one window at $HOME + one at the right target"). Replaced with a poll (up to ~2s, every 100ms) that exits as soon as the window shows up.
 - **Global Note edits sometimes needed an extra close+reopen to "stick"**: `closeGlobalNote()` fired its save (`flushSave()`) without awaiting it, so a fast reopen could call `read_global_note` before the write had finished landing on disk, overwriting the just-typed content with the stale on-disk copy in memory (the file itself was fine - only the visible textarea looked wrong). `closeGlobalNote` now awaits the save before closing, and `openGlobalNote` awaits any save still in flight before reading, so the two can no longer race.
-
-### Refactored
-- **De-duplicated the count-badge overlay markup**: the GIT/PUSH/PULL buttons each repeated the same `sync-btn-wrap` + `sync-count-badge` block inline. Extracted into `CountBadgeWrap.vue` (`count` prop + default slot); all three call sites and the shared CSS now live in one place.
-- **De-duplicated legacy-baseline-path and appDataDir-caching logic in `sync.rs`**: `~/.aki/devsync-baselines` was reconstructed independently in three spots (`baseline_dir`'s fallback, `legacy_baseline_path`, and the new `cleanup_legacy_baselines`) - collapsed into one `legacy_baseline_dir()`. Likewise the "cache appDataDir into the `APP_DATA_DIR` OnceLock" snippet was copy-pasted across `run_sync`, `check_sync_status`, and `cleanup_legacy_baselines` - collapsed into one `ensure_app_data_dir()`.
-- **De-duplicated `useGit.js`'s fetch/push/pull/commit bodies**: each was a near-identical copy of "set loading, log, invoke, log result, refresh status, catch/log/rethrow." Collapsed into a shared `runGitAction(project, verb, steps)` runner (`steps` is a list of arg-arrays so commit's `add -A` + `commit -m` still works as two steps); the four exports are now thin one-liners.
-- **De-duplicated remote-path resolution in `ProjectTable.vue`**: `openIdeRemote`'s inline `~`/`$HOME` resolution is now `resolveRemoteFullPath(host, path)`, shared with the new remote COPY button instead of being reimplemented.
 
 ---
 
@@ -1038,12 +1034,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Remote Mode - single global master switch** (`src/store/remoteModeStore.js`): one flag now gates every remote-touching code path app-wide - PUSH/PULL/SELECT buttons, the Open popup's remote IDE options, background *and* manual remote-diff checks, and Claude Code remote usage monitoring. Lives as a power icon inside the usage widget's REMOTE tab, next to the SSH host picker (contextual - visible only when that tab is active), not a separate always-on header control. Defaults ON. See `docs/feat/remote-mode.md`.
 - **Antigravity Log Out**: a destructive-styled row in the AG account dropdown that quits Antigravity and truly signs the account out. The live OAuth session lives in VS Code's globalState SQLite store (`User/globalStorage/state.vscdb`) under the keys `antigravityUnifiedStateSync.oauthToken` / `.userStatus`, stored unencrypted (base64 protobuf, not Electron `safeStorage` ciphertext). `logout_antigravity` quits the app, then deletes those two rows from `state.vscdb` **and** `state.vscdb.backup` (Antigravity restores from the backup otherwise) via `/usr/bin/sqlite3`, plus the account-only Chromium files (Cookies, Local/Session Storage, network state) and the `"Antigravity IDE Safe Storage"` Keychain item. `User/` and the rest of `globalStorage/` are untouched, so settings, extensions, and rules survive intact. Verified end-to-end: after logout the token rows stay gone and the IDE no longer silently re-authenticates on relaunch.
 
+### Changed
+- **Claude plan badge text simplified**: shows just the tier (`Pro`, `Max 5x`) instead of `Claude Pro` / `Claude Max 5x` - the agent name column already reads "Claude Code", so the prefix was redundant.
+
 ### Fixed
 - **Claude Code PRO/Max badge missing**: `get-claudecode-usage.sh` only read `subscriptionType`/`rateLimitTier` from `~/.claude/.credentials.json`, which no longer exists on newer Claude Code versions (credential storage moved to the OS keychain) - usage % still worked (different file) but the tier badge silently disappeared. The script now falls back to `claude auth status` (already called for email/org) when the credentials file is missing or yields `Unknown`.
 - **Antigravity usage monitoring flashed a repeating error banner**: the probe script itself is stable while the IDE runs (~175 ms), but `agent_usage.rs::get_antigravity_usage` only swallowed `"is not running"` / `"Not authenticated"` / `"command not found"` and returned `Err` for every other transient case - port not open yet, IDE mid-restart, a single RPC timeout, and the signed-out response. Each `Err` set `error.value` in `useAgentUsage.js`, surfacing a scary banner on every poll for entirely normal states. `get_antigravity_usage` now treats **any** non-zero script exit as a soft empty state (`Ok(None)`) and logs the reason at debug level, so the UI falls back to the last cached account instead of an error. Also fixes signed-out detection: the current IDE build returns HTTP `500` (`GetCascadeModelConfigData() is nil`), not `401`, when signed out - `get-antigravity-usage.js` now recognizes both signatures.
-
-### Changed
-- **Claude plan badge text simplified**: shows just the tier (`Pro`, `Max 5x`) instead of `Claude Pro` / `Claude Max 5x` - the agent name column already reads "Claude Code", so the prefix was redundant.
 
 ---
 
@@ -1052,12 +1048,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 ### Added
 - **Antigravity multi-account usage cache + account dropdown**: AG usage is now cached **per account (by email)** in `localStorage` (`aki-antigravity-usage-cache-v2`, shape `{accounts:{[email]:{data,fetchedAt}}, lastActiveEmail}`), keeping the history of every account seen on the machine. Clicking the email in the AG header opens a dropdown listing each cached account with its cached-ago time and a "live" dot on the active one; selecting a previous account pins the view to its cached usage (shown with the *Cached* badge) while the background poll keeps refreshing the active account. The old single-blob key is migrated once then removed. No new DOM element added (Extreme Narrow). **Claude Code intentionally does not get this** - one account per remote host by design (noted in code + docs).
 
+### Changed
+- **Task-per-project badge split by pin state**: The tasks button now shows two overlay badges instead of one - pinned open tasks (amber, top-right, matching the pin colour) and normal open tasks (white, bottom-right) - each hidden when its count is 0.
+
 ### Fixed
 - **Antigravity showed the wrong account after switching**: The AG offline cache was a single un-keyed blob, so when a live fetch returned `null` (the language server restarts right after an account switch - very common) the null branch displayed that stale blob = the *previous* account; whether you saw old or new depended on whether the fetch happened to succeed that tick (a race that persisted even across reload). The null branch now deterministically shows the **last-active account's** cache (labeled *Cached*), and the next successful fetch overwrites it with the true current account.
 - **Claude Code transiently showed 100% full red**: The remote statusline hook injected by `provision-claudecode.sh` fabricated `used_percentage = 100` on every rate-limit window whenever a Claude turn's JSON lacked `rate_limits`. That key is dropped on many ordinary turns - not just at genuine 429 exhaustion - so the cache was clobbered to a false 100% (red) until the next real turn corrected it. The hook (now marked `# aki-rlcache v2`) merges the previous `rate_limits` **verbatim** instead of fabricating; genuine exhaustion still shows the last-known % and preserves `resets_at` so STALE_RESET recovery keeps working. The provision script gained a version-aware, idempotent migration so hosts already patched with the buggy v1 block are upgraded (v1 block removed, v2 injected), and `useAgentUsage.js` re-provisions each host once per session so existing remotes actually receive the fix. **Requires a rebuild on the Mac** (script is embedded via `include_str!`).
-
-### Changed
-- **Task-per-project badge split by pin state**: The tasks button now shows two overlay badges instead of one - pinned open tasks (amber, top-right, matching the pin colour) and normal open tasks (white, bottom-right) - each hidden when its count is 0.
 
 ---
 
@@ -1127,14 +1123,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [1.5.1] - 2026-06-28
 
+### Changed
+- **`build:app` script** (`package.json`): Now builds ARM `.app` bundle only (`--target aarch64-apple-darwin --bundles app`) instead of all targets and bundle types. Use `build:rmad` for ARM DMG, `build:rmud` for universal DMG.
+- **`post-build.js`**: Handles `.app`-only builds - logs the output path and reveals it in Finder. When a DMG is present (release builds), only the DMG is revealed. Warning only fires when no artifact is found at all.
+
 ### Fixed
 - **Production icons blank** (`tauri.conf.json`): Added `aki-devsync-icon:` and `http://aki-devsync-icon.localhost` to CSP `img-src`. The custom URI protocol introduced in 1.5.0 was silently blocked by the WebView CSP in production builds, causing all project icons to disappear. Dev mode was unaffected (relaxed CSP).
 - **OPEN button caret direction** (`ProjectTable.vue`): Changed `fa-caret-down` → `fa-caret-up` to match the actual drop-up popup direction.
 - **Grid column gap reset** (`ProjectTable.vue`): Restored `--grid-gap` to `0.5rem` (desktop) and `0.25rem` (mobile), which was incorrectly reduced to `2px` when the TASKS column was added in 1.5.0.
-
-### Changed
-- **`build:app` script** (`package.json`): Now builds ARM `.app` bundle only (`--target aarch64-apple-darwin --bundles app`) instead of all targets and bundle types. Use `build:rmad` for ARM DMG, `build:rmud` for universal DMG.
-- **`post-build.js`**: Handles `.app`-only builds - logs the output path and reveals it in Finder. When a DMG is present (release builds), only the DMG is revealed. Warning only fires when no artifact is found at all.
 
 ---
 
@@ -1215,11 +1211,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ## [1.3.3] - 2026-06-25
 
-### Fixed
-- **Claude usage stuck "No data" after quota reset - root cause: `set -o pipefail` kills dash** (`force-sync-claudecode.sh`): Force-sync script is delivered via `ssh host sh` (= POSIX dash on most Linux remotes). The line `set -o pipefail 2>/dev/null || true` made dash exit immediately (exit 2, zero stdout/stderr) - `set` is a POSIX special built-in so a usage error exits the shell before `|| true` can run, and `2>/dev/null` hides the error. Silent death → cache never refreshed → `get-usage` returned `STALE_RESET` every poll → UI stuck on "No data" permanently after quota reset. Latent since refactor `98fa2b7` (changed `ssh host <cmd>` login-shell to `ssh host sh` POSIX dash). Fixed with dash-safe subshell probe: `( set -o pipefail ) 2>/dev/null && set -o pipefail`. Full post-mortem: `docs/research/claude-usage-dash-pipefail-regression.md`.
-- **Force sync firing unconditionally on every app startup** (`useAgentUsage.js`): The `manualRefreshCount` watcher called `forceSync()` directly for claudecode. On startup, `loadData()` → `refreshAll()` → `triggerManualRefresh()` incremented the counter, firing force-sync even when the cache was valid. Fixed: the watcher now calls `checkUsage()` for all agents; force-sync only auto-triggers inside `checkUsage()` when data is genuinely null.
-- **Force sync incorrectly triggered when `resets_at = 0`** (`useAgentUsage.js`): First-load with `resets_at = 0` auto-triggered force-sync, but this value means "no rate-limit event recorded in the 5h window" - the cache was read successfully. Fixed by removing this trigger; force-sync is now reserved exclusively for null results (unreadable or absent cache).
-
 ### Added
 - **Build-time lint for SSH-delivered scripts** (`scripts/lint-remote-scripts.js`): Wired into `npm run dev` and `npm run tauri`; also callable as `npm run lint:scripts`. Intentionally excluded from `npm run build` (vite-only - does not compile shell scripts, running lint there was redundant and semantically wrong). Three checks per script: (1) regex scan for runtime bashisms `dash -n` won't catch - unguarded `set -o pipefail`, `[[ ]]`, `<<<`, `function name {`, `+=`, arrays (comment lines stripped to avoid false positives, guarded idiom whitelisted); (2) `dash -n` syntax check when dash is installed; (3) `shellcheck -s sh -S error` when shellcheck is installed. One bashism → build fails - the dash/pipefail bug can never ship again.
 - **SSH-script timeout + remote process cleanup** (`agent_usage.rs`): `run_remote_script_timeout()` drains stdout/stderr on dedicated threads (prevents pipe deadlock on large scripts), polls `try_wait()`, kills the local SSH process after **30 s**. On timeout: spawns a fire-and-forget `ssh host pkill -f 'claude -p'` to clean up the orphaned remote process - without this, `claude -p` keeps running in the background, consuming quota and creating unintended sessions.
@@ -1236,6 +1227,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Single ordered recovery flow - `provision` no longer races `forceSync`** (`useAgentUsage.js`): On a null result the composable previously fired `provision()` (fire-and-forget) *and* `forceSync()` at the same time, opening two concurrent SSH sessions to the same host (interleaved logs, extra load at the busiest moment). Now `provision()` runs **only** on the first-load-no-cache branch - the one case where the statusLine hook may be absent - and is `await`ed *before* `forceSync()`, giving one clean ordered flow (`PROVISION` fully completes before `FORCE_SYNC` starts). STALE_RESET no longer provisions at all: the cache was readable until that poll, so the hook is already installed. `forceSync` stays fire-and-forget by design (it ends by calling `checkUsage()`, which the outer `isChecking` guard would otherwise skip).
 - **Deterministic probe-transcript cleanup** (`force-sync-claudecode.sh`): The probe session's transcript is now deleted by its exact project path (`-tmp-aki-probe-$NOW_TS`) immediately after the post-probe `/usage` re-read - no time window, no globbing, zero risk to other runs. This was the real accumulator (one dir per reset event); the previous code only swept it via a 1-day orphan window. Blank-dir `/usage` transcripts are now bounded with `-mmin +1` (old enough never to race a concurrent sync's in-flight transcript), and the orphan-probe-dir sweep dropped from `-mtime +1` (1 day) to `-mmin +60` (1 hour) since each run now cleans its own.
 - **Correct probe cache-freshness diagnostic** (`force-sync-claudecode.sh`): The post-probe "did claude rewrite the cache?" check compared the cache mtime against the script start time, mis-labelling the pre-reset cache (written seconds earlier) as "fresh". It now compares mtime against the probe start (`written_after_probe=yes/no`). Diagnostic only - `usage_run2` remains the source of truth - but the log line no longer misleads.
+
+### Fixed
+- **Claude usage stuck "No data" after quota reset - root cause: `set -o pipefail` kills dash** (`force-sync-claudecode.sh`): Force-sync script is delivered via `ssh host sh` (= POSIX dash on most Linux remotes). The line `set -o pipefail 2>/dev/null || true` made dash exit immediately (exit 2, zero stdout/stderr) - `set` is a POSIX special built-in so a usage error exits the shell before `|| true` can run, and `2>/dev/null` hides the error. Silent death → cache never refreshed → `get-usage` returned `STALE_RESET` every poll → UI stuck on "No data" permanently after quota reset. Latent since refactor `98fa2b7` (changed `ssh host <cmd>` login-shell to `ssh host sh` POSIX dash). Fixed with dash-safe subshell probe: `( set -o pipefail ) 2>/dev/null && set -o pipefail`. Full post-mortem: `docs/research/claude-usage-dash-pipefail-regression.md`.
+- **Force sync firing unconditionally on every app startup** (`useAgentUsage.js`): The `manualRefreshCount` watcher called `forceSync()` directly for claudecode. On startup, `loadData()` → `refreshAll()` → `triggerManualRefresh()` incremented the counter, firing force-sync even when the cache was valid. Fixed: the watcher now calls `checkUsage()` for all agents; force-sync only auto-triggers inside `checkUsage()` when data is genuinely null.
+- **Force sync incorrectly triggered when `resets_at = 0`** (`useAgentUsage.js`): First-load with `resets_at = 0` auto-triggered force-sync, but this value means "no rate-limit event recorded in the 5h window" - the cache was read successfully. Fixed by removing this trigger; force-sync is now reserved exclusively for null results (unreadable or absent cache).
 
 ---
 
@@ -1304,17 +1300,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Zero Padding & Compact Grid**: Transparentized card backgrounds, eliminated inner card padding/margins, and reduced column/header spacing (gap from 12px to 4px, header padding from 6px to 4px) to optimize space.
 - **Theme CSS Variables (`main.css`)**: Defined missing `:root` CSS variables (`--text-light`, `--text-muted`, `--text-darker`, `--border-color`, `--bg-secondary`, `--bg-tertiary`) to correct reset time contrast.
 - **App Version Bump**: Updated app version to `1.3.0` globally in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
-
-### Fixed
-- **Claude Code STALE_RESET Indefinite Stuck**: `useAgentUsage.js` had no self-healing path when `get-claudecode-usage.sh` returned `|||STALE_RESET|||` (reset window expired): `data` became `null`, `UsageCircle` unmounted (killing the `@timeout` trigger), and `initialSyncDone` blocked the startup auto-sync - leaving the UI permanently stuck until manual action. Fixed by detecting the `data-present → null` transition and auto-triggering `forceSync()` once, guarded by `staleResetSyncDone` to prevent polling loops.
-- **Claude Code forceSync Concurrency**: Multiple trigger sources (5H and 7D `@timeout` both firing, rapid titlebar clicks) could invoke `forceSync()` concurrently, spawning parallel SSH sessions that race-wrote `rate-limits-cache.json`. Added `isSyncing` flag to drop duplicate calls while a sync is in-flight. Flag resets on host change.
-- **JSONL Session File Accumulation**: `~/.claude/projects/-tmp-aki-dev-sync-blank-dir/*.jsonl` and orphaned `~/.claude/projects/-tmp-aki-probe-*` dirs grew unboundedly (17+ files per day from force-sync runs, plus one orphan per probe). Added cleanup block at end of `force-sync-claudecode.sh` that removes JSONL files and probe dirs older than 7 days. Files inside both the 5h and 7d windows are unaffected.
-- **Year-Boundary resets_at Misparse**: `force-sync-parse.py` used `datetime.now().year` to fill the missing year in `/usage` output (`resets Jun 22, 10:10pm`). On Dec 31 late at night when the reset falls on Jan 1 of the next year, the parser produced a timestamp in the past → immediate STALE_RESET loop. Fixed by detecting the >1h-in-the-past condition and bumping the year by 1 via `dt.replace(year=year+1)`. Normal cases (reset in the future, or just-expired within 1h) are unaffected.
-- **Spurious 7D @timeout forceSync**: The 7D `UsageCircle` in `AgentUsage.vue` emitted `@timeout → force-sync` when the 7-day reset window passed, but `force-sync-claudecode.sh` only updates `five_hour` data - `seven_day` data comes exclusively from the passive statusline hook. The 7D timeout trigger was a no-op for its intended purpose and only accidentally refreshed 5H data as a side effect. Removed `@timeout` from the 7D circle. The 5H circle retains its own `@timeout` which is the correct auto-recovery trigger.
-- **Dead code removal**: Deleted `src/components/UsageProgressBar.vue` - superseded by `UsageCircle.vue`, no imports remained anywhere in the codebase.
-- **Dead computed removal (`AgentUsage.vue`)**: Removed three unused computed properties (`iconClass`, `locationIcon`, `locationName`) that had no references in the template.
-
-### UI Improvements
 - **Claude Code bars layout**: Replaced the two radial SVG circles for CC 5H/7D with compact horizontal progress bars (`cc-bars-block`). Labels and percentage sit on the header row; a thin 5px track fills left-to-right; reset time line appears below each bar. Saves vertical space and better utilizes the wide CC column.
 - **AG circle label left of ring**: Moved the `subLabel` ("5H", "7D") from below the circle to the left of it, forming a compact `circle-main-row` flex row. Reset time line stays centered below.
 - **Reset time line - single combined line**: The reset countdown and absolute time are now merged into one line: `Reset <bold>4h5m</bold> (22:15 Jun24)`. "Reset " is in muted normal weight; the relative time is white bold; the absolute time appended in round brackets is muted. This avoids a second line while preserving both data points.
@@ -1326,18 +1311,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Icon drop-shadow**: Applied `filter: drop-shadow(0 0 4px rgba(255,255,255,0.22))` to both agent icons so they stand out against the dark app background without changing icon size or shape.
 - **Eye toggle per column** (`AgentUsageSection.vue`): Added a subtle eye icon button to each LOCAL/REMOTE column header to independently show/hide email. State persists in `localStorage` (`aki-show-local-email`, `aki-show-remote-email`). Implemented with plain toggle functions - no `watch`/`watchEffect` overhead.
 - **`selectedSshHost` computed refactor** (`useSsh.js`): Replaced `ref` + module-level `watch` (localStorage persist) + two component-level `watch` calls (async default) with a single writable `computed` - getter falls back to `sshHosts[0]` when no stored value, setter writes localStorage directly. Removed `watch`, `useProjects` import, and `sshHosts` destructure from `AgentUsageSection.vue`.
-
-### Documentation
 - **Architecture References**: Updated [usage-antigravity.md](docs/arch/usage-antigravity.md) with parallel Connect RPC sequence diagrams.
 - **Research Log**: Created [antigravity-usage-new-4line.md](docs/research/antigravity-usage-new-4line.md) logging local Connect RPC probe trials and endpoint findings.
 - **Claude Code Flow Fix**: Updated `docs/arch/usage-claudecode.md` with STALE_RESET trigger #3, concurrency guard, and JSONL cleanup notes. Completed plan moved to `docs/plan/done/`.
 - **Usage doc sync**: Updated `docs/arch/usage-claudecode.md` frontend file list - replaced stale `UsageProgressBar.vue` reference with `UsageCircle.vue`.
+
+### Fixed
+- **Claude Code STALE_RESET Indefinite Stuck**: `useAgentUsage.js` had no self-healing path when `get-claudecode-usage.sh` returned `|||STALE_RESET|||` (reset window expired): `data` became `null`, `UsageCircle` unmounted (killing the `@timeout` trigger), and `initialSyncDone` blocked the startup auto-sync - leaving the UI permanently stuck until manual action. Fixed by detecting the `data-present → null` transition and auto-triggering `forceSync()` once, guarded by `staleResetSyncDone` to prevent polling loops.
+- **Claude Code forceSync Concurrency**: Multiple trigger sources (5H and 7D `@timeout` both firing, rapid titlebar clicks) could invoke `forceSync()` concurrently, spawning parallel SSH sessions that race-wrote `rate-limits-cache.json`. Added `isSyncing` flag to drop duplicate calls while a sync is in-flight. Flag resets on host change.
+- **JSONL Session File Accumulation**: `~/.claude/projects/-tmp-aki-dev-sync-blank-dir/*.jsonl` and orphaned `~/.claude/projects/-tmp-aki-probe-*` dirs grew unboundedly (17+ files per day from force-sync runs, plus one orphan per probe). Added cleanup block at end of `force-sync-claudecode.sh` that removes JSONL files and probe dirs older than 7 days. Files inside both the 5h and 7d windows are unaffected.
+- **Year-Boundary resets_at Misparse**: `force-sync-parse.py` used `datetime.now().year` to fill the missing year in `/usage` output (`resets Jun 22, 10:10pm`). On Dec 31 late at night when the reset falls on Jan 1 of the next year, the parser produced a timestamp in the past → immediate STALE_RESET loop. Fixed by detecting the >1h-in-the-past condition and bumping the year by 1 via `dt.replace(year=year+1)`. Normal cases (reset in the future, or just-expired within 1h) are unaffected.
+- **Spurious 7D @timeout forceSync**: The 7D `UsageCircle` in `AgentUsage.vue` emitted `@timeout → force-sync` when the 7-day reset window passed, but `force-sync-claudecode.sh` only updates `five_hour` data - `seven_day` data comes exclusively from the passive statusline hook. The 7D timeout trigger was a no-op for its intended purpose and only accidentally refreshed 5H data as a side effect. Removed `@timeout` from the 7D circle. The 5H circle retains its own `@timeout` which is the correct auto-recovery trigger.
+- **Dead code removal**: Deleted `src/components/UsageProgressBar.vue` - superseded by `UsageCircle.vue`, no imports remained anywhere in the codebase.
+- **Dead computed removal (`AgentUsage.vue`)**: Removed three unused computed properties (`iconClass`, `locationIcon`, `locationName`) that had no references in the template.
 
 ## [1.2.9] - 2026-06-24
 
 ### Added
 - **Dev Titlebar Indicator**: Display a subtle red "DEV" badge in the custom HTML titlebar when running the application in Vite development mode (`npm run tauri dev`).
 - **Claude Code Auto-Probe Session**: Integrated an automatic "Probe Session" (dummy session using Haiku with prompt "respond with ok" in a temporary directory) into `force-sync-claudecode.sh`. When a remote host has no active local Claude sessions in the current 5-hour window, `/usage` hides the `resets_at` time. The script now automatically runs a quick probe session if no reset time is found, forcing Claude CLI to output a valid `resets_at` timestamp for the UI cache.
+
+### Changed
+- **Research:** Confirmed (2026-06-24): `claude -p /usage` **reads local JSONL session files** (`~/.claude/projects/**/*.jsonl`) and computes offline - output states *"does not include other devices or claude.ai"*. It is **P2, not P3** (OAuth API call). Previous assumption (2026-06-23) that it makes a live OAuth network call was **incorrect**. Documented in `docs/arch/usage-claudecode.md` and `docs/research/claude-usage-1.2.x-analyze.md`.
+- **Research:** **Auto-Probe Breakthrough (2026-06-24)**: Solved the "missing reset time on inactive session" issue. When local Claude Code logs are inactive (past 5h window), `/usage` hides `resets_at`. We discovered that executing a dummy one-turn session (`claude --model haiku -p "respond with ok" < /dev/null`) inside a unique temporary directory forces the CLI to populate the local JSONL log. This safely and natively forces the `/usage` parser to output the correct server-synchronized `resets_at` time for the UI, consuming less than $0.0001 worth of tokens (approx. 100 Haiku tokens) without the safety risks of hitting undocumented Anthropic OAuth APIs.
+- **Research:** Confirmed (2026-06-24): correct SSH invocation for manual testing is `ssh <host> "bash -lc 'claude --model haiku -p /usage < /dev/null'"`. Using `zsh` fails on hosts without zsh (e.g. `bien`); omitting `-lc` fails because PATH is not loaded.
 
 ### Fixed
 - **Open Remote Antigravity**: Fixed a path issue where launching Antigravity remotely from the ACTIONS table button failed silently when running the app as a macOS `.app` bundle. Resolved by wrapping the `antigravity-ide` command in the `create_command` helper to correctly inject `/opt/homebrew/bin:/usr/local/bin` into the process environment PATH.
@@ -1347,14 +1344,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Startup & Host Change Auto Force-Sync**: Fixed an issue where restarting the application or switching remote hosts left the UI stuck at `0%` without a reset line. Integrated an initial-load auto force-sync logic in `useAgentUsage.js` that automatically runs a remote sync when `resets_at` is 0 or cache is missing.
 - **Manual Refresh Full Force-Sync**: Wired up both the card header reload button and the titlebar global reload button to trigger a full remote `forceSync()` for Claude Code rather than just re-reading the remote cache file.
 
-### Research
-- Confirmed (2026-06-24): `claude -p /usage` **reads local JSONL session files** (`~/.claude/projects/**/*.jsonl`) and computes offline - output states *"does not include other devices or claude.ai"*. It is **P2, not P3** (OAuth API call). Previous assumption (2026-06-23) that it makes a live OAuth network call was **incorrect**. Documented in `docs/arch/usage-claudecode.md` and `docs/research/claude-usage-1.2.x-analyze.md`.
-- **Auto-Probe Breakthrough (2026-06-24)**: Solved the "missing reset time on inactive session" issue. When local Claude Code logs are inactive (past 5h window), `/usage` hides `resets_at`. We discovered that executing a dummy one-turn session (`claude --model haiku -p "respond with ok" < /dev/null`) inside a unique temporary directory forces the CLI to populate the local JSONL log. This safely and natively forces the `/usage` parser to output the correct server-synchronized `resets_at` time for the UI, consuming less than $0.0001 worth of tokens (approx. 100 Haiku tokens) without the safety risks of hitting undocumented Anthropic OAuth APIs.
-- Confirmed (2026-06-24): correct SSH invocation for manual testing is `ssh <host> "bash -lc 'claude --model haiku -p /usage < /dev/null'"`. Using `zsh` fails on hosts without zsh (e.g. `bien`); omitting `-lc` fails because PATH is not loaded.
-
 ---
 
 ## [1.2.8] - 2026-06-24
+
+### Changed
+- **Research:** Confirmed via live SSH testing (2026-06-23): `claude -p /usage` makes a real network call to the Anthropic OAuth API (`~/.claude/.credentials.json`) and does **not** require an active Claude Code session. Previous assumption that it read from RAM session was incorrect. Documented in `docs/arch/usage-claudecode.md` and `docs/research/claude-usage-1.2.7-analyze.md`.
 
 ### Fixed
 - **Force Sync 3s Delay**: Added `< /dev/null` to the `claude --model haiku -p /usage` invocation in `force-sync-claudecode.sh`. Without it, Claude Code waited 3 seconds for stdin input before proceeding, making every Force Sync take >5s. Now completes in ~2s.
@@ -1362,9 +1357,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 - **Stale Cache After Reset**: `get-claudecode-usage.sh` now checks if `rate_limits.five_hour.resets_at` has already passed before serving the cache file. If the reset time is in the past, it emits a `|||STALE_RESET|||` signal instead of the stale file. The Rust backend interprets this as `Ok(None)`, causing the UI to show "No data - waiting for next session" instead of displaying a frozen progress bar with "Reset X hours ago".
 - **Stale Badge on Reset**: `useAgentUsage.js` stale detection now also triggers when `five_hour.resets_at` is in the past, complementing the existing 10-minute mtime check.
 - **Auto Force Sync on Reset**: `UsageProgressBar.vue` now emits a `timeout` event exactly once when the countdown timer crosses zero (reset time reached). For Claude Code bars, `AgentUsage.vue` maps `@timeout` to `force-sync` (previously mapped to `retry`), triggering an automatic quota refresh instead of just re-reading the stale cache file.
-
-### Research
-- Confirmed via live SSH testing (2026-06-23): `claude -p /usage` makes a real network call to the Anthropic OAuth API (`~/.claude/.credentials.json`) and does **not** require an active Claude Code session. Previous assumption that it read from RAM session was incorrect. Documented in `docs/arch/usage-claudecode.md` and `docs/research/claude-usage-1.2.7-analyze.md`.
 
 ---
 
@@ -1588,6 +1580,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Ve
 
 ### Changed
 - **Version SSOT**: Removed hardcoded `version` inside `tauri.conf.json`. `package.json` is now the Single Source of Truth for the App's version. Tauri CLI syncs the version from it during build.
-
-### Architecture
 - Added lightweight Markdown module with Mermaid support for rendering `CHANGELOG.md` in-app via `renderMarkdown` + `runMermaid`.
+

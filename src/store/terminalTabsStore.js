@@ -3,7 +3,7 @@
 import { ref } from 'vue'
 import { action } from '../services/action'
 import { invoke } from '../utils/tauri'
-import { Toast } from './projectStore'
+import { toast } from '../services/popup'
 
 /**
  * Tab list ref: [{ id, title, projectId, cwd, titleLocked?, resizeOwner?, pinned? }]
@@ -62,7 +62,7 @@ export const closeTerminalTab = action('terminalTabsStore.closeTerminalTab', (id
   // Optimistic UI close: toast warning if backend pty_close_tab fails to avoid silent orphaned shells.
   invoke('pty_close_tab', { tabId: id }).catch((e) => {
     console.error('[terminalTabsStore] pty_close_tab failed', e)
-    Toast.fire({ icon: 'error', title: 'Tab closed, but its shell may still be running on the Mac' })
+    toast({ icon: 'error', title: 'Tab closed, but its shell may still be running on the Mac' })
   })
 })
 

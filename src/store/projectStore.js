@@ -1,21 +1,6 @@
 import { ref, computed } from 'vue'
-import Swal from 'sweetalert2'
 import { invoke } from '../utils/tauri'
 import { action } from '../services/action'
-
-export const Toast = Swal.mixin({
-  toast: true,
-  position: 'top-end',
-  showConfirmButton: false,
-  timer: 3000,
-  timerProgressBar: true,
-  background: '#131317',
-  color: '#e2e8f0',
-  didOpen: (toast) => {
-    toast.addEventListener('mouseenter', Swal.stopTimer)
-    toast.addEventListener('mouseleave', Swal.resumeTimer)
-  }
-})
 
 // Persisted config - synced with projects.json via save_projects
 export const projects = ref([])

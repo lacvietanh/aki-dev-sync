@@ -1,7 +1,8 @@
 import { ref } from 'vue'
 import { invoke } from '../utils/tauri'
 import { isHost } from '../services/bridge'
-import { projects, projectRuntime, isReloading, Toast, ideAvailability, iconTimestamp } from '../store/projectStore'
+import { projects, projectRuntime, isReloading, ideAvailability, iconTimestamp } from '../store/projectStore'
+import { toast } from '../services/popup'
 import { useLogs } from './useLogs'
 import { dropProjectLogs } from '../store/logStore'
 import { refreshAllProjects, refreshProject, startBackgroundRefresh } from './useBackgroundRefresh'
@@ -442,10 +443,10 @@ export async function loadData(sshHosts, showToast = false) {
     startBackgroundRefresh()
     refreshAllProjects()
 
-    if (showToast) Toast.fire({ icon: 'success', title: 'Data Reloaded!' })
+    if (showToast) toast({ icon: 'success', title: 'Data Reloaded!' })
   } catch (err) {
     appendGlobalLog("ERROR", `Failed to load data: ${err}`)
-    if (showToast) Toast.fire({ icon: 'error', title: 'Reload failed' })
+    if (showToast) toast({ icon: 'error', title: 'Reload failed' })
   } finally {
     isReloading.value = false
   }
@@ -529,7 +530,7 @@ export async function saveConfig() {
   // Backstop for the disabled Save button (§2.1) - saveConfig is also reachable by Enter/keyboard and from a companion screen, where the button state is not what decides.
   const pathError = projectPathError(editingProject.value)
   if (pathError) {
-    Toast.fire({ icon: 'error', title: pathError })
+    toast({ icon: 'error', title: pathError })
     return
   }
 
@@ -548,7 +549,7 @@ export async function saveConfig() {
   if (isNew) {
     const { isProjectRemoved } = await import('../store/projectStore')
     if (isProjectRemoved(editingProject.value.id)) {
-      Toast.fire({ icon: 'error', title: `"${editingProject.value.name}" was removed - not saved` })
+      toast({ icon: 'error', title: `"${editingProject.value.name}" was removed - not saved` })
       closeConfig()
       return
     }
@@ -562,15 +563,15 @@ export async function saveConfig() {
     if (isHost) {
       if (!result?.ok) return
       appendGlobalLog("CONFIG", `User ${isNew ? 'created new' : 'updated config for'} project "${projectDisplayName(editingProject.value)}".`)
-      Toast.fire({ icon: 'success', title: isNew ? 'Project created' : 'Config saved' })
+      toast({ icon: 'success', title: isNew ? 'Project created' : 'Config saved' })
       closeConfig()
       return
     }
     // On a companion the save is fire-and-forget with no reply, so never claim success or close the dialog: a host-side failure must not read as done.
-    Toast.fire({ icon: 'info', title: 'Sent to the Mac' })
+    toast({ icon: 'info', title: 'Sent to the Mac' })
   } catch (err) {
     appendGlobalLog("ERROR", `Failed to save config: ${err}`)
-    Toast.fire({ icon: 'error', title: 'Failed to save config' })
+    toast({ icon: 'error', title: 'Failed to save config' })
   }
 }
 

@@ -99,7 +99,7 @@ import { ref, watch } from 'vue'
 import BaseModal from './BaseModal.vue'
 import { useRemoteControl } from '../../composables/useRemoteControl'
 import { copyText } from '../../utils/clipboard'
-import { Toast } from '../../store/projectStore'
+import { toast } from '../../services/popup'
 
 const props = defineProps({ show: Boolean })
 defineEmits(['close'])
@@ -140,7 +140,7 @@ async function selectMode(next) {
 
 async function saveOrigin() {
   if (await saveIngress('public', originDraft.value.trim())) {
-    Toast.fire({ icon: 'success', title: 'Ingress saved', text: ingressOrigin.value })
+    toast({ icon: 'success', title: 'Ingress saved', text: ingressOrigin.value })
   }
 }
 
@@ -150,13 +150,13 @@ async function onToggleHttps(e) {
 }
 
 async function copyPairLink() {
-  if (await copyText(pairLink.value)) Toast.fire({ icon: 'success', title: 'Pair link copied' })
-  else Toast.fire({ icon: 'info', title: pairLink.value })
+  if (await copyText(pairLink.value)) toast({ icon: 'success', title: 'Pair link copied' })
+  else toast({ icon: 'info', title: pairLink.value })
 }
 
 async function revoke(d) {
   await revokeDevice(d.id)
-  Toast.fire({ icon: 'success', title: `Revoked ${d.label || d.id}` })
+  toast({ icon: 'success', title: `Revoked ${d.label || d.id}` })
 }
 
 function pairedOn(secs) {

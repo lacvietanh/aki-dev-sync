@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { invoke } from '../utils/tauri'
 import { action } from '../services/action'
-import { Toast } from './projectStore'
+import { toast } from '../services/popup'
 import { mergeTaskPatch } from '../utils/tasks'
 import { createKeyedIo } from '../utils/keyedIo'
 
@@ -44,7 +44,7 @@ export const applyGlobalNoteEdit = action('noteStore.applyGlobalNoteEdit', (patc
       return file
     } catch (e) {
       // The refs keep the edit, so the text stays on screen to retry or copy out.
-      Toast.fire({ icon: 'error', title: `Could not save the global note: ${e}` })
+      toast({ icon: 'error', title: `Could not save the global note: ${e}` })
       return null
     } finally {
       writesInFlight.value--

@@ -1,16 +1,16 @@
 {
   "exceptions": [
     {
-      "rule": "arbitrary-class-value",
+      "rule": "static-inline-style",
       "file": "scripts/fixtures/ui-audit/positive.vue",
-      "match": "w-[123px]",
+      "match": "style=\"color:red\"",
       "owner": "UI",
       "reason": "audit fixture: the positive case the detector must flag"
     },
     {
-      "rule": "static-inline-style",
+      "rule": "arbitrary-class-value",
       "file": "scripts/fixtures/ui-audit/positive.vue",
-      "match": "style=\"color:red\"",
+      "match": "w-[123px]",
       "owner": "UI",
       "reason": "audit fixture: the positive case the detector must flag"
     },
@@ -450,27 +450,6 @@
     },
     {
       "rule": "hardcoded-visual-value",
-      "file": "src/components/DialogHost.vue",
-      "match": "#131317",
-      "owner": "UI",
-      "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
-    },
-    {
-      "rule": "hardcoded-visual-value",
-      "file": "src/components/DialogHost.vue",
-      "match": "#374151",
-      "owner": "UI",
-      "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
-    },
-    {
-      "rule": "hardcoded-visual-value",
-      "file": "src/components/DialogHost.vue",
-      "match": "#F3F4F6",
-      "owner": "UI",
-      "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
-    },
-    {
-      "rule": "hardcoded-visual-value",
       "file": "src/components/PairingGate.vue",
       "match": "#14161a",
       "owner": "UI",
@@ -743,6 +722,13 @@
       "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
     },
     {
+      "rule": "static-inline-style",
+      "file": "src/components/modals/ClaudeCleanupModal.vue",
+      "match": "container-style=\"width: 440px; max-width: calc(100vw - 32px);\"",
+      "owner": "UI",
+      "reason": "BaseModal container-style width prop, or runtime-generated HTML string (v-html) that has no scoped class"
+    },
+    {
       "rule": "hardcoded-visual-value",
       "file": "src/components/modals/ClaudeCleanupModal.vue",
       "match": "rgba(217, 119, 87, 0.35)",
@@ -765,8 +751,8 @@
     },
     {
       "rule": "static-inline-style",
-      "file": "src/components/modals/ClaudeCleanupModal.vue",
-      "match": "container-style=\"width: 440px; max-width: calc(100vw - 32px);\"",
+      "file": "src/components/modals/ClaudeProfileModal.vue",
+      "match": "container-style=\"width: 360px; max-width: calc(100vw - 32px);\"",
       "owner": "UI",
       "reason": "BaseModal container-style width prop, or runtime-generated HTML string (v-html) that has no scoped class"
     },
@@ -776,13 +762,6 @@
       "match": "rgba(217, 119, 87, 0.5)",
       "owner": "UI",
       "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
-    },
-    {
-      "rule": "static-inline-style",
-      "file": "src/components/modals/ClaudeProfileModal.vue",
-      "match": "container-style=\"width: 360px; max-width: calc(100vw - 32px);\"",
-      "owner": "UI",
-      "reason": "BaseModal container-style width prop, or runtime-generated HTML string (v-html) that has no scoped class"
     },
     {
       "rule": "hardcoded-visual-value",
@@ -862,6 +841,13 @@
       "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
     },
     {
+      "rule": "static-inline-style",
+      "file": "src/components/modals/ClaudeSettingModal.vue",
+      "match": "container-style=\"width: 90vw; max-width: 1100px;\"",
+      "owner": "UI",
+      "reason": "BaseModal container-style width prop, or runtime-generated HTML string (v-html) that has no scoped class"
+    },
+    {
       "rule": "hardcoded-visual-value",
       "file": "src/components/modals/ClaudeSettingModal.vue",
       "match": "rgba(251, 191, 36, 0.55)",
@@ -888,13 +874,6 @@
       "match": "rgba(255, 255, 255, 0.65)",
       "owner": "UI",
       "reason": "one-off literal used under 3 times and outside the snap bands of the token scale (ui.A4); a token per odd value would be noise"
-    },
-    {
-      "rule": "static-inline-style",
-      "file": "src/components/modals/ClaudeSettingModal.vue",
-      "match": "container-style=\"width: 90vw; max-width: 1100px;\"",
-      "owner": "UI",
-      "reason": "BaseModal container-style width prop, or runtime-generated HTML string (v-html) that has no scoped class"
     },
     {
       "rule": "static-inline-style",
@@ -1278,27 +1257,6 @@
       "rule": "hardcoded-visual-value",
       "file": "src/composables/useSync.js",
       "match": "#f59e0b",
-      "owner": "UI",
-      "reason": "JS color contract: xterm/canvas/string-built HTML cannot resolve var(); value is a fixed palette entry"
-    },
-    {
-      "rule": "hardcoded-visual-value",
-      "file": "src/store/projectStore.js",
-      "match": "#131317",
-      "owner": "UI",
-      "reason": "JS color contract: xterm/canvas/string-built HTML cannot resolve var(); value is a fixed palette entry"
-    },
-    {
-      "rule": "hardcoded-visual-value",
-      "file": "src/store/projectStore.js",
-      "match": "#e2e8f0",
-      "owner": "UI",
-      "reason": "JS color contract: xterm/canvas/string-built HTML cannot resolve var(); value is a fixed palette entry"
-    },
-    {
-      "rule": "hardcoded-visual-value",
-      "file": "src/store/remoteActions.js",
-      "match": "#374151",
       "owner": "UI",
       "reason": "JS color contract: xterm/canvas/string-built HTML cannot resolve var(); value is a fixed palette entry"
     },

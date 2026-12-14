@@ -306,6 +306,7 @@ import { useAppWindow } from '../composables/useAppWindow';
 import { useProjects } from '../composables/useProjects';
 import { useSsh } from '../composables/useSsh';
 import { useIntro } from '../composables/useIntro';
+import { toast } from '../services/popup';
 import { openGlobalNote, noteContent, globalNoteSummary } from '../composables/useGlobalNote';
 import { useRemoteControl } from '../composables/useRemoteControl';
 import { glassEnabled, setGlassEnabled } from '../composables/useVisualEffects';
@@ -380,7 +381,7 @@ const {
   nativeWindow,
 } = useAppWindow();
 const { openSshConfig } = useSsh();
-const { anySyncing, anyRefreshing, isReloading, Toast } = useProjects();
+const { anySyncing, anyRefreshing, isReloading } = useProjects();
 const { openIntroModal } = useIntro();
 
 // Remote Control section (host-only — hidden on a companion via remoteAvailable). See src/composables/useRemoteControl.js and docs/plan/done/remote-control.md §7.1.
@@ -414,12 +415,12 @@ async function copyRemoteUrl(url) {
   const warn = 'Not encrypted - anyone on this network can read the pairing code.';
   // utils/clipboard.js owns the non-secure-context fallback; this only decides what is shown.
   if (await copyText(url)) {
-    Toast.fire(plain
+    toast(plain
       ? { icon: 'warning', title: 'Copied', text: `${url}\n${warn}` }
       : { icon: 'success', title: 'Copied', text: url });
   } else {
     // Copy blocked entirely — still surface the address so it can be read/typed by hand.
-    Toast.fire(plain ? { icon: 'warning', title: url, text: warn } : { icon: 'info', title: url });
+    toast(plain ? { icon: 'warning', title: url, text: warn } : { icon: 'info', title: url });
   }
 }
 
@@ -499,14 +500,14 @@ async function triggerManualUpdateCheck() {
         showUpdateModal.value = true;
       } else {
         newVersionAvailable.value = null;
-        Toast.fire({
+        toast({
           icon: 'success',
           title: `You are on the latest version!`,
           text: `Current: v${appVersion}`
         });
       }
     } else {
-      Toast.fire({
+      toast({
         icon: 'error',
         title: 'Failed to verify updates',
         text: 'Invalid server response.'
@@ -514,7 +515,7 @@ async function triggerManualUpdateCheck() {
     }
   } catch (e) {
     console.error('Failed manual update check:', e);
-    Toast.fire({
+    toast({
       icon: 'error',
       title: 'Failed to check updates',
       text: String(e)
@@ -535,13 +536,13 @@ function onToggleGlass(e) {
 async function enableSshTerminalColor() {
   try {
     await invoke('install_ssh_terminal_color');
-    Toast.fire({
+    toast({
       icon: 'success',
       title: 'SSH terminal color enabled',
       text: 'Open a new terminal window for it to take effect.'
     });
   } catch (e) {
-    Toast.fire({ icon: 'error', title: 'Failed to enable SSH terminal color', text: String(e) });
+    toast({ icon: 'error', title: 'Failed to enable SSH terminal color', text: String(e) });
   }
 }
 
@@ -549,7 +550,7 @@ async function installAkiDevRule() {
   try {
     await invoke('install_akidevrule');
   } catch (e) {
-    Toast.fire({ icon: 'error', title: 'AkiDevRule not found on this machine', text: String(e) });
+    toast({ icon: 'error', title: 'AkiDevRule not found on this machine', text: String(e) });
   }
 }
 

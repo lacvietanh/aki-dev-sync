@@ -42,8 +42,7 @@ export function action(key, fn) {
   }
 }
 
-// Surfaces dropped intents via Toast on disconnection (§3.13; CLAUDE.md UI Extreme Narrow).
-// Dynamic import avoids store -> action -> store circular dependency during bootstrap.
+// Surfaces dropped intents via toast on disconnection (§3.13; CLAUDE.md UI Extreme Narrow).
 let lastUndeliveredAt = 0
 
 function reportUndelivered(key) {
@@ -51,13 +50,13 @@ function reportUndelivered(key) {
   const now = Date.now()
   if (now - lastUndeliveredAt < 3000) return
   lastUndeliveredAt = now
-  import('../store/projectStore')
-    .then(({ Toast }) => {
-      Toast.fire({
+  import('./popup')
+    .then(({ toast }) =>
+      toast({
         icon: 'error',
         title: 'Not sent — no connection to the Mac',
         text: `"${key}" was dropped. It will work again once the phone reconnects.`,
       })
-    })
+    )
     .catch((e) => console.error('[action] could not surface the dropped intent', e))
 }

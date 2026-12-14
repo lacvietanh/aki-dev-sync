@@ -1,6 +1,6 @@
 import { invoke } from "../utils/tauri";
 import { useLogs } from "./useLogs";
-import { Toast } from "./useProjects";
+import { toast } from "../services/popup";
 import {
   sshHosts, selectedSshHost, showSshModal,
   sshConfigText, hasSshUndo, hasSshRedo
@@ -56,11 +56,11 @@ export function useSsh() {
       await invoke("save_ssh_config", { content: sshConfigText.value });
       appendGlobalLog("SSH", "User manually updated ~/.ssh/config. Undo state created.");
       closeSshModal();
-      Toast.fire({ icon: 'success', title: 'SSH config saved' });
+      toast({ icon: 'success', title: 'SSH config saved' });
       await reconcileSshHostsOnHost();
     } catch (err) {
       appendGlobalLog("ERROR", `Failed to save SSH config: ${err}`);
-      Toast.fire({ icon: 'error', title: 'Failed to save SSH config' });
+      toast({ icon: 'error', title: 'Failed to save SSH config' });
     }
   }
 
@@ -69,11 +69,11 @@ export function useSsh() {
     try {
       sshConfigText.value = await invoke("undo_ssh_config");
       appendGlobalLog("SSH", "Successfully UNDONE changes to ~/.ssh/config.");
-      Toast.fire({ icon: 'success', title: 'SSH config undone' });
+      toast({ icon: 'success', title: 'SSH config undone' });
       await reconcileSshHostsOnHost();
     } catch (err) {
       appendGlobalLog("ERROR", `Failed to undo SSH config: ${err}`);
-      Toast.fire({ icon: 'error', title: 'Undo failed' });
+      toast({ icon: 'error', title: 'Undo failed' });
     }
   }
 
@@ -82,11 +82,11 @@ export function useSsh() {
     try {
       sshConfigText.value = await invoke("redo_ssh_config");
       appendGlobalLog("SSH", "Successfully REDONE changes to ~/.ssh/config.");
-      Toast.fire({ icon: 'success', title: 'SSH config redone' });
+      toast({ icon: 'success', title: 'SSH config redone' });
       await reconcileSshHostsOnHost();
     } catch (err) {
       appendGlobalLog("ERROR", `Failed to redo SSH config: ${err}`);
-      Toast.fire({ icon: 'error', title: 'Redo failed' });
+      toast({ icon: 'error', title: 'Redo failed' });
     }
   }
 

@@ -1,6 +1,7 @@
 import { invoke } from '../utils/tauri'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { projectRuntime, Toast } from '../store/projectStore'
+import { projectRuntime } from '../store/projectStore'
+import { toast } from '../services/popup'
 import { syncCheckEnabled } from '../store/syncCheckStore'
 import { askConfirm } from '../store/dialogStore'
 import { useLogs } from './useLogs'
@@ -77,24 +78,24 @@ async function hostHasSyncHistory(project) {
 
 export async function startSync(project, direction, specificPaths = []) {
   if (!syncCheckEnabled.value) {
-    Toast.fire({ icon: 'warning', title: 'Sync check is off' })
+    toast({ icon: 'warning', title: 'Sync check is off' })
     return
   }
   if (projectRuntime.value[project.id]?.syncing) {
-    Toast.fire({ icon: 'warning', title: `${projectDisplayName(project)} is syncing, please wait` })
+    toast({ icon: 'warning', title: `${projectDisplayName(project)} is syncing, please wait` })
     return
   }
 
   // Sync only on an 'ok' project.json: otherwise the excludes may be stale; this funnel also covers phone dispatches and a bypassed disabled button.
   if (getProjectConfigEntry(project.id).status !== 'ok') {
-    Toast.fire({ icon: 'error', title: `"${projectDisplayName(project)}" settings (.akidevsync/project.json) are not ready - cannot sync yet` })
+    toast({ icon: 'error', title: `"${projectDisplayName(project)}" settings (.akidevsync/project.json) are not ready - cannot sync yet` })
     return
   }
 
   // Guard against empty local/remote paths turning rsync into an operation on root.
   const pathError = projectPathError(project)
   if (pathError) {
-    Toast.fire({ icon: 'error', title: pathError })
+    toast({ icon: 'error', title: pathError })
     return
   }
 
@@ -232,7 +233,6 @@ export async function startSync(project, direction, specificPaths = []) {
         html: body + `Type the project name <b class="u-select-text">${safeName}</b> to confirm:`,
         icon: previewFailed ? 'error' : 'warning',
         confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#374151',
         confirmButtonText: `Confirm ${direction.toUpperCase()}`,
         cancelButtonText: 'Cancel',
         inputPlaceholder: confirmName,
@@ -312,7 +312,7 @@ export async function startSync(project, direction, specificPaths = []) {
       }, 1500)
     }
 
-    Toast.fire({ icon: 'success', title: isDryRun ? 'Dry run complete' : 'Sync complete' })
+    toast({ icon: 'success', title: isDryRun ? 'Dry run complete' : 'Sync complete' })
   } catch (err) {
     // Keep log panel open on error so user can inspect failure output.
     appendLog(project.id, `\n[ERROR] Sync failed: ${err}`)
@@ -322,7 +322,7 @@ export async function startSync(project, direction, specificPaths = []) {
     project.last_sync_host = project.remote_host
     project.last_sync_status = "error"
     if (!isDryRun) persistLastSync(project)
-    Toast.fire({ icon: 'error', title: 'Sync failed' })
+    toast({ icon: 'error', title: 'Sync failed' })
   } finally {
     projectRuntime.value[project.id] = { ...projectRuntime.value[project.id], syncing: false }
   }
@@ -339,7 +339,7 @@ export async function openSelectDialog(project) {
   // Guard against empty paths before resolving relative paths and opening dialog.
   const pathError = projectPathError(project)
   if (pathError) {
-    Toast.fire({ icon: 'error', title: pathError })
+    toast({ icon: 'error', title: pathError })
     return
   }
 
@@ -372,7 +372,7 @@ export async function openSelectDialog(project) {
   }
 
   if (outsideProject.length > 0) {
-    Toast.fire({
+    toast({
       icon: 'warning',
       title: `${outsideProject.length} file(s) outside project path - skipped`,
     })
@@ -400,7 +400,7 @@ export async function openSelectDialog(project) {
       })
     } catch (err) {
       console.error('Conflict check failed:', err)
-      Toast.fire({ icon: 'error', title: 'Could not check the remote for conflicts - push cancelled' })
+      toast({ icon: 'error', title: 'Could not check the remote for conflicts - push cancelled' })
       return
     }
   }
@@ -430,7 +430,6 @@ export async function openSelectDialog(project) {
         `<tbody>${rows}</tbody></table></div>`,
       icon: 'warning',
       confirmButtonColor: '#f59e0b',
-      cancelButtonColor: '#374151',
       confirmButtonText: 'Overwrite & Push',
       cancelButtonText: 'Cancel',
     })

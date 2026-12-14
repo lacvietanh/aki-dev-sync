@@ -4,7 +4,8 @@
 // two call sites can never drift on what "deploy" means (Law 1).
 import { invoke } from '../utils/tauri'
 import { askConfirm } from '../store/dialogStore'
-import { Toast, projectRuntime } from '../store/projectStore'
+import { projectRuntime } from '../store/projectStore'
+import { toast } from '../services/popup'
 import { useTerminalTabs } from './useTerminalTabs'
 import { getDeployCmd, deployRunOn, deployTargetLabel, deployRemoteTarget, deployBlockedReason } from './projectConfigPure'
 import { auditLog } from '../utils/auditLog'
@@ -31,7 +32,7 @@ export function resolveDeployCmd(project) {
 export async function confirmAndDeploy(project, cmd) {
   const blocked = deployBlockedReason(project)
   if (blocked) {
-    Toast.fire({ icon: 'error', title: blocked })
+    toast({ icon: 'error', title: blocked })
     return
   }
   const target = deployTargetLabel(project)
@@ -53,7 +54,7 @@ export async function confirmAndDeploy(project, cmd) {
       openProjectRemoteTerminal(project, sshCmd)
     } catch (e) {
       console.error('[useDeploy] build_remote_deploy_command failed', e)
-      Toast.fire({ icon: 'error', title: String(e).replace('Error: ', '') })
+      toast({ icon: 'error', title: String(e).replace('Error: ', '') })
     }
   } else {
     openRunCommand(project, cmd, 'deploy')

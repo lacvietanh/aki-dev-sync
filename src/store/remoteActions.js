@@ -2,12 +2,12 @@
 // PERSIST-1: notes.json mutations serialize on host (docs/plan/done/1.22.0-notes-json-ssot.md & 1.20.0-terminal-and-remote-sync.md §2).
 // Action dispatching resolves live host reactive objects by ID instead of detached copies (docs/plan/done/1.20.1-flow-audit-fixes.md §3.6).
 import { action } from '../services/action'
+import { toast } from '../services/popup'
 import { invoke } from '../utils/tauri'
 import {
   projects,
   projectRuntime,
   bumpEpoch,
-  Toast,
   refreshProjectIcons,
   iconTimestamp,
   markProjectRemoved,
@@ -65,16 +65,16 @@ function rememberSyncDirection(id, direction) {
   projectRuntime.value[id] = { ...projectRuntime.value[id], syncDirection: direction }
 }
 
-// Cancels rsync process group on host; surfaces failure or already-finished state via Toast.
+// Cancels rsync process group on host; surfaces failure or already-finished state via toast.
 export const requestCancelSync = action('remoteActions.requestCancelSync', async (id) => {
   const project = byId(id)
   if (!project) return
   try {
     // False indicates transfer finished before click; informs user so state is unambiguous.
     const killed = await invoke('cancel_sync', { projectId: id })
-    if (killed === false) Toast.fire({ icon: 'info', title: `Nothing left to stop for "${projectDisplayName(project)}"` })
+    if (killed === false) toast({ icon: 'info', title: `Nothing left to stop for "${projectDisplayName(project)}"` })
   } catch (e) {
-    Toast.fire({ icon: 'error', title: `Could not stop sync: ${String(e).replace('Error: ', '')}` })
+    toast({ icon: 'error', title: `Could not stop sync: ${String(e).replace('Error: ', '')}` })
   }
 })
 
@@ -136,7 +136,7 @@ export const applyTaskEdit = action('remoteActions.applyTaskEdit', async (projec
 
   // Must reject before store mutation to avoid showing edits that cannot be persisted.
   if (!isProjectNotesWritable(projectId)) {
-    Toast.fire({ icon: 'error', title: getProjectNotesEntry(projectId).error || 'Notes are not writable right now' })
+    toast({ icon: 'error', title: getProjectNotesEntry(projectId).error || 'Notes are not writable right now' })
     return null
   }
 
@@ -171,7 +171,7 @@ export const applyTaskEdit = action('remoteActions.applyTaskEdit', async (projec
       return file
     } catch (e) {
       // Retains optimistic value on write failure to prevent losing user input.
-      Toast.fire({ icon: 'error', title: `Could not save notes: ${e}` })
+      toast({ icon: 'error', title: `Could not save notes: ${e}` })
       return null
     }
   })
@@ -202,14 +202,14 @@ export const applyProjectConfig = action('remoteActions.applyProjectConfig', asy
 
   // Rejects save if project was removed while modal was open, preventing accidental resurrection.
   if (isNew && isProjectRemoved(plain.id)) {
-    Toast.fire({ icon: 'error', title: `"${projectDisplayName(plain)}" was removed - not saved` })
+    toast({ icon: 'error', title: `"${projectDisplayName(plain)}" was removed - not saved` })
     return { ok: false, reason: 'removed' }
   }
 
   // Same `canSaveProjectConfig` as the Save button, so a save past a disabled button (Enter, a companion) is refused here too.
   const currentStatus = getProjectConfigEntry(plain.id).status
   if (!canSaveProjectConfig(isNew, currentStatus)) {
-    Toast.fire({ icon: 'error', title: `Cannot save "${projectDisplayName(plain)}" - .akidevsync/project.json is ${currentStatus}` })
+    toast({ icon: 'error', title: `Cannot save "${projectDisplayName(plain)}" - .akidevsync/project.json is ${currentStatus}` })
     return { ok: false, reason: 'not-writable' }
   }
 
@@ -245,7 +245,7 @@ export const applyProjectConfig = action('remoteActions.applyProjectConfig', asy
 
   if (!writeResult.ok) {
     // The write failed - nothing else in this function has run yet, so `projects.value`, the config store entry and the on-disk registry all stay exactly as they were before this call.
-    Toast.fire({ icon: 'error', title: `Could not save project.json: ${String(writeResult.error).replace('Error: ', '')}` })
+    toast({ icon: 'error', title: `Could not save project.json: ${String(writeResult.error).replace('Error: ', '')}` })
     return { ok: false, reason: 'write-failed' }
   }
 
@@ -268,7 +268,7 @@ export const applyProjectConfig = action('remoteActions.applyProjectConfig', asy
     // Resolve by id at mutation time, never the `index` captured before the await (see replaceProjectById).
     const replaced = replaceProjectById(projects.value, plain.id, toSave)
     if (!replaced.found) {
-      Toast.fire({ icon: 'error', title: `"${projectDisplayName(plain)}" was removed - not saved` })
+      toast({ icon: 'error', title: `"${projectDisplayName(plain)}" was removed - not saved` })
       return { ok: false, reason: 'removed' }
     }
     projects.value = replaced.list
@@ -315,7 +315,7 @@ export const applyProjectConfig = action('remoteActions.applyProjectConfig', asy
 
   setProjectConfigEntry(plain.id, { status: 'ok', ...writeResult.file, error: '' })
   if (writeResult.kept) {
-    Toast.fire({ icon: 'info', title: `Kept the existing .akidevsync/project.json already at "${plain.local_path}"` })
+    toast({ icon: 'info', title: `Kept the existing .akidevsync/project.json already at "${plain.local_path}"` })
   }
 
   const saved = projects.value.find((p) => p.id === plain.id)
@@ -355,7 +355,6 @@ export const requestRemoveProject = action('remoteActions.requestRemoveProject',
     text: `Remove "${name}" from the app list? Your actual code files will NOT be touched.`,
     icon: 'warning',
     confirmButtonColor: '#ef4444',
-    cancelButtonColor: '#374151',
     confirmButtonText: 'Yes, remove it',
   })
   if (!answer || !answer.confirmed) return false
@@ -403,7 +402,6 @@ export const applySshHostsChange = action('remoteActions.applySshHostsChange', a
           `<b>--delete</b> PUSH mirror onto the wrong server.`,
         icon: 'warning',
         confirmButtonColor: '#f59e0b',
-        cancelButtonColor: '#374151',
         confirmButtonText: `Repoint ${affected.length} project(s)`,
         cancelButtonText: `Keep '${missingHost}'`,
       })
@@ -412,7 +410,7 @@ export const applySshHostsChange = action('remoteActions.applySshHostsChange', a
         affected.forEach((p) => { const live = byId(p.id); if (live) live.remote_host = newHost })
         needsSave = true
         logSsh(`Repointed ${affected.length} projects from '${missingHost}' to '${newHost}' (user confirmed).`)
-        Toast.fire({ icon: 'info', title: `Repointed projects to '${newHost}'` })
+        toast({ icon: 'info', title: `Repointed projects to '${newHost}'` })
       } else {
         logSsh(`Kept ${affected.length} projects on '${missingHost}' - repoint to '${newHost}' declined.`)
       }
@@ -451,7 +449,7 @@ export const applySshHostsChange = action('remoteActions.applySshHostsChange', a
   if (needsSave) {
     await saveProjectsList()
     if (missingHosts.length !== 1 || addedHosts.length !== 1) {
-      Toast.fire({ icon: 'success', title: 'Projects updated with new hosts' })
+      toast({ icon: 'success', title: 'Projects updated with new hosts' })
     }
   }
 })

@@ -245,8 +245,9 @@ import { canSaveProjectConfig } from '../../composables/projectConfigPure'
 import { getProjectConfigEntry } from '../../store/projectConfigStore'
 import { projects, iconTimestamp, refreshProjectIcons } from '../../store/projectStore'
 import { projectIconSrc } from '../../utils/projectIcon'
+import { toast } from '../../services/popup'
 
-const { showConfigModal, editingProject, closeConfig, saveConfig, confirmRemove, Toast, projectRuntime } = useProjects()
+const { showConfigModal, editingProject, closeConfig, saveConfig, confirmRemove, projectRuntime } = useProjects()
 const { sshHosts } = useSsh()
 
 // The same `canSaveProjectConfig` decision the writer uses, so the button never disagrees with what a save would do.
@@ -359,7 +360,7 @@ function applyPreset(stack) {
   editingProject.value.push_excludes = [...baseExcludes]
   editingProject.value.pull_excludes = [...baseExcludes, ".git/"]
 
-  Toast.fire({ icon: 'success', title: `Preset ${stack.toUpperCase()} applied` })
+  toast({ icon: 'success', title: `Preset ${stack.toUpperCase()} applied` })
 }
 </script>
 

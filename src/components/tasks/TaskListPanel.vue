@@ -126,7 +126,7 @@
 
 <script setup>
 import { ref, nextTick, watch } from 'vue'
-import { Toast } from '../../store/projectStore'
+import { toast } from '../../services/popup'
 import { copyText } from '../../utils/clipboard'
 import { TASK_TITLE_MAX, TASK_DETAIL_MAX } from '../../constants/taskLimits'
 
@@ -158,7 +158,7 @@ function submitNew() {
 async function copyTaskText(task) {
   const text = task.detail ? `${task.title}\n${task.detail}` : task.title
   if (!(await copyText(text))) {
-    Toast.fire({ icon: 'error', title: 'Could not copy - select the task text and copy it by hand' })
+    toast({ icon: 'error', title: 'Could not copy - select the task text and copy it by hand' })
     return
   }
   copiedTaskId.value = task.id

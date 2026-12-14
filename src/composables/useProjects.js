@@ -1,5 +1,5 @@
 // Thin re-export facade - all state and logic live in split modules.
-import { projects, projectRuntime, anySyncing, anyRefreshing, isRefreshing, isReloading, Toast } from '../store/projectStore'
+import { projects, projectRuntime, anySyncing, anyRefreshing, isRefreshing, isReloading } from '../store/projectStore'
 import {
   showGitModal, gitProject, gitStatusText, fetchGitStatus, openGitModal, closeGitModal,
   isGitLoading, runGitFetch, runGitPush, runGitPull, runGitCommit, projectChangelogText
@@ -16,7 +16,7 @@ import { startBackgroundRefresh, refreshProject, refreshAllProjects } from './us
 
 export {
   // store
-  projects, projectRuntime, anySyncing, anyRefreshing, isRefreshing, isReloading, Toast,
+  projects, projectRuntime, anySyncing, anyRefreshing, isRefreshing, isReloading,
   // git
   showGitModal, gitProject, gitStatusText, fetchGitStatus, openGitModal, closeGitModal,
   isGitLoading, runGitFetch, runGitPush, runGitPull, runGitCommit, projectChangelogText,
@@ -33,7 +33,7 @@ export {
 // Factory shim - backward compat for components that call useProjects()
 export function useProjects() {
   return {
-    projects, projectRuntime, anySyncing, anyRefreshing, isRefreshing, isReloading, Toast,
+    projects, projectRuntime, anySyncing, anyRefreshing, isRefreshing, isReloading,
     showGitModal, gitProject, gitStatusText, fetchGitStatus, openGitModal, closeGitModal,
     isGitLoading, runGitFetch, runGitPush, runGitPull, runGitCommit, projectChangelogText,
     showConfigModal, editingProject,

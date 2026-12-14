@@ -632,6 +632,15 @@ mod tests {
         }
     }
 
+    /// Quota tests asserting `!p.contains("<N>%")` disable RAM so live host memory cannot collide with the forbidden percentage.
+    fn test_config_no_ram() -> StatuslineConfig {
+        let mut cfg = test_config();
+        if let Some(f) = cfg.fields.iter_mut().find(|f| f.key == "ram") {
+            f.enabled = false;
+        }
+        cfg
+    }
+
     fn gen(config: &StatuslineConfig) -> String {
         generate_statusline_script(config).expect("generate")
     }
@@ -856,7 +865,7 @@ mod tests {
         let payload = r#"{"cwd":"/tmp/demo","account":{"email":"user-a@example.com"},"model":"Gemini 4 Argon","quota":{"gemini-weekly":{"remaining_fraction":0.8},"gemini-5h":{"remaining_fraction":0.9},"3p-weekly":{"remaining_fraction":0.4}}}"#;
         let (line, _) = run_script(
             ".gemini/antigravity-cli/agy_argon.sh",
-            &gen(&test_config()),
+            &gen(&test_config_no_ram()),
             payload,
             &[],
         );
@@ -1279,7 +1288,7 @@ EOF
         );
         let (line, home) = run_script(
             "cc_rlexpired.sh",
-            &gen(&test_config()),
+            &gen(&test_config_no_ram()),
             &payload,
             &[
                 (
@@ -1317,7 +1326,7 @@ EOF
         let theirs = quota_file(45, "");
         let (line, home) = run_script(
             "cc_rlforeign.sh",
-            &gen(&test_config()),
+            &gen(&test_config_no_ram()),
             r#"{"cwd":"/tmp/demo","model":{"display_name":"Sonnet 5"}}"#,
             &[
                 (
@@ -1369,7 +1378,7 @@ EOF
         let theirs = quota_file(45, "");
         let (line, _) = run_script_env(
             "cc_slot.sh",
-            &gen(&test_config()),
+            &gen(&test_config_no_ram()),
             r#"{"cwd":"/tmp/demo","model":{"display_name":"Sonnet 5"}}"#,
             &[
                 (
@@ -1401,7 +1410,7 @@ EOF
         let old = quota_file(45, "org-old");
         let (line, _) = run_script(
             "cc_rlorg.sh",
-            &gen(&test_config()),
+            &gen(&test_config_no_ram()),
             r#"{"cwd":"/tmp/demo","model":{"display_name":"Sonnet 5"}}"#,
             &[
                 (

@@ -1,7 +1,7 @@
 import { computed, nextTick, ref } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { onHostBoot } from "../utils/scheduler";
-import { Toast } from "../store/projectStore";
+import { toast } from "../services/popup";
 import { copyText } from "../utils/clipboard";
 import {
   globalLogs, projectLogs, activeLogProjectId,
@@ -108,7 +108,7 @@ export function useLogs() {
         copyTimer = null;
       }, 2000);
     } else {
-      Toast.fire({ icon: 'error', title: 'Could not copy - select the log text and copy it by hand' });
+      toast({ icon: 'error', title: 'Could not copy - select the log text and copy it by hand' });
     }
   }
 
