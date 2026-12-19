@@ -1,6 +1,6 @@
 # Unified Statusline Specification
 
-> updated 2026-12-12 · v1.38.0 — Tài liệu tham chiếu quy chuẩn kỹ thuật cho kịch bản hiển thị dải trạng thái (Statusline) dùng chung cho cả Antigravity (AGY CLI) và Claude Code CLI.
+> updated 2026-12-19 · v1.39.0 — Tài liệu tham chiếu quy chuẩn kỹ thuật cho kịch bản hiển thị dải trạng thái (Statusline) dùng chung cho cả Antigravity (AGY CLI) và Claude Code CLI.
 
 ---
 
@@ -65,14 +65,18 @@ Phân loại đối tượng Quota dựa trên hai tầng kiểm tra:
   │
   └── 2. NẾU có .quota (AGY CLI)
          │
-         ├── Tên Model chứa "gemini" (cả Gemini 4 Argon)
+         ├── Tên Model chứa "gemini" hoặc "orchestrator" (Neon, Carbon, Helium, Hydrogen, Orchestrator)
          │     ├─► 5h: .quota["gemini-5h"]
          │     └─► 7d: .quota["gemini-weekly"]
          │
-         └── Tên Model KHÔNG chứa "gemini" (Model 3P: Claude/Llama...)
-               ├─► 5h: .quota["3p-5h"]
-               └─► 7d: .quota["3p-weekly"]
+         ├── Tên Model chứa "claude" hoặc "gpt" (Model 3P)
+         │     ├─► 5h: .quota["3p-5h"]
+         │     └─► 7d: .quota["3p-weekly"]
+         │
+         └── Tên khác: không có pool, ô quota để trống (không mượn số của pool khác)
 ```
+
+Orchestrator luôn đọc pool Gemini: pool bị tính cho lượt Claude bên trong một Orchestrator chưa được nguồn nào xác nhận (`docs/ref/fact-antigravity-quota-tiers.md` F-AG5).
 
 Khi bucket 5h vắng mặt (gói Free chỉ có weekly bucket), phân đoạn `5h:` tự động ẩn và dải statusline chỉ hiển thị `7d: XX%`.
 
@@ -99,10 +103,10 @@ Khi bucket 5h vắng mặt (gói Free chỉ có weekly bucket), phân đoạn `5
   - Cụm này **không bao giờ** được đệm khoảng trắng, kể cả khi `SEPARATE_BLOCKS` bật.
 - **Identity:** User (Trắng `97`), `@` (Xám `90`), Host (Trắng `97`).
 - **CWD:** Bỏ màu nền, Magenta Bold (`\033[01;35m`), truncate theo `TRUNC_CWD` (default 12) — xem §8.2.
-- **Model & Effort:** Bỏ chữ thương hiệu (`Gemini`, `Claude`) và ghi chú `(...)` ở cuối, tên gọn **dính liền** effort, không khoảng trắng (VD: `3.6Flashmed`). Bỏ một chữ ra khỏi giữa một id thô sẽ để lại dấu phân cách mồ côi (`gemini-2.5-flash` → `-2.5-flash`), nên `compact_model()` cắt luôn dấu thừa ở hai đầu và gộp các dấu bị dính đôi — một chỗ duy nhất lo việc này, không rải khắp nơi.
+- **Model & Effort:** Bỏ chữ thương hiệu (`Gemini`, `Claude`) và ghi chú `(...)` ở cuối, tên gọn **dính liền** effort, không khoảng trắng (VD: `Heliumhigh`). Ngoại lệ: Orchestrator giữ biến thể của nó (`Orchestrator (Neon)` → `OrchNeon`, `Orchestrator (Carbon)` → `OrchCarbon`). Effort lấy từ field của payload; không có thì lấy từ `(...)` cuối tên **chỉ khi** đó là một từ effort (`minimal`, `low`, `medium`, `high`, `xhigh`, `max`; `medium` in `med`), nên `(Neon)`, `(1M context)`, `(Thinking)` không in effort. Bỏ một chữ ra khỏi giữa một id thô sẽ để lại dấu phân cách mồ côi (`gemini-2.5-flash` → `-2.5-flash`), nên `compact_model()` cắt luôn dấu thừa ở hai đầu và gộp các dấu bị dính đôi — một chỗ duy nhất lo việc này, không rải khắp nơi.
 - **Session (`ss`):** Đọc thời gian vận hành của tiến trình Terminal (`$PPID`) trực tiếp từ Kernel OS (`ps -o etime=`). Không dùng file tạm.
 - **Git Branch:** Truncate theo `TRUNC_BRANCH` (default 10) — xem §8.2.
-- **RAM:** Biểu tượng `⚅` kèm % RAM hệ thống. macOS: (active + wired + compressor) × page size / `hw.memsize`; Linux: `MemTotal - MemAvailable`. Chi tiết: `docs/feat/statusline-customizer.md` § RAM reading.
+- **RAM:** Biểu tượng `⚅` kèm % RAM hệ thống. macOS: (Anonymous pages - Pages purgeable + wired + compressor) × page size / `hw.memsize` (kiểu Memory Used của Activity Monitor); Linux: `MemTotal - MemAvailable`. Chi tiết: `docs/feat/statusline-customizer.md` § RAM reading.
 - **Cache:** Ký tự `↬` kèm % cache hit, màu xám tĩnh, đứng **ngay sau `context`** (xem §8.2).
 - **Phân cách:** ~~dấu `|` màu vàng~~ — đã bỏ. Thay bằng nền zebra 2 sắc độ xám xen kẽ, xem §8.2.
 

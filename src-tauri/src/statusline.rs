@@ -371,7 +371,7 @@ pub struct StatuslineHostStatus {
     pub cc_outdated: bool,
     pub ag_present: bool,
     pub ag_configured: bool,
-    /// Installed and wired by this app, but its `aki-agquota` routing block is older than this build's (or absent), so AGY may read the wrong quota pool until it is rewritten.
+    /// Installed and wired by this app, but its `aki-rlcache` or `aki-agquota` block is older than this build's (or missing), so AGY keeps the old RAM reading or quota routing until it is rewritten.
     pub ag_outdated: bool,
 }
 
@@ -396,11 +396,12 @@ impl StatuslineHostStatus {
                 .is_some_and(|(installed, shipped)| installed < shipped);
         let ag_configured = stdout.contains("AG_SL=1");
         // The rlcache marker proves this app wrote the script; a routing block from before the marker existed counts as version 0.
+        let ag_behind = |probed: &str, shipped_marker: &str| {
+            marker_version(TEMPLATE, shipped_marker).is_some_and(|shipped| marker_version(stdout, probed).unwrap_or(0) < shipped)
+        };
         let ag_outdated = ag_configured
             && marker_version(stdout, PROBED_AG_RLCACHE).is_some()
-            && marker_version(TEMPLATE, AGQUOTA_MARKER).is_some_and(|shipped| {
-                marker_version(stdout, PROBED_AG_AGQUOTA).unwrap_or(0) < shipped
-            });
+            && (ag_behind(PROBED_AG_RLCACHE, RLCACHE_MARKER) || ag_behind(PROBED_AG_AGQUOTA, AGQUOTA_MARKER));
         Self {
             host,
             cc_present: stdout.contains("CC_PRESENT=1"),
@@ -860,26 +861,49 @@ mod tests {
         assert!(p.contains("50%"), "7d used% wrong (want 50%): {}", p);
     }
 
+    /// The model name alone picks the quota pool, the model text and the effort: payloads captured from agy 1.6.1, `docs/research/ag-orchestrator-helium-dec19.md`.
     #[test]
-    fn agy_argon_model_reads_the_gemini_pool() {
-        let payload = r#"{"cwd":"/tmp/demo","account":{"email":"user-a@example.com"},"model":"Gemini 4 Argon","quota":{"gemini-weekly":{"remaining_fraction":0.8},"gemini-5h":{"remaining_fraction":0.9},"3p-weekly":{"remaining_fraction":0.4}}}"#;
-        let (line, _) = run_script(
-            ".gemini/antigravity-cli/agy_argon.sh",
-            &gen(&test_config_no_ram()),
-            payload,
-            &[],
-        );
-        println!("AGY ARGON RENDERED>>>{}<<<", line);
-        let p = plain(&line);
-        assert!(
-            p.starts_with("AG"),
-            "AGY path did not identify as AG: {}",
-            p
-        );
-        assert!(p.contains("4Argon"), "model not compacted to 4Argon: {}", p);
-        assert!(p.contains("5h:10%"), "Gemini 5h quota wrong (want 10%): {}", p);
-        assert!(p.contains("7d:20%"), "Gemini weekly quota wrong (want 20%): {}", p);
-        assert!(!p.contains("60%"), "Claude/GPT quota rendered for an Argon model: {}", p);
+    fn agy_model_name_picks_the_quota_pool_the_model_text_and_the_effort() {
+        let quota = r#"{"gemini-5h":{"remaining_fraction":0.9},"gemini-weekly":{"remaining_fraction":0.8},"3p-5h":{"remaining_fraction":0.6},"3p-weekly":{"remaining_fraction":0.3}}"#;
+        // (model as sent, the glued model+effort token the line must show, the pool's [5h, 7d] readings, None = no pool)
+        type Case<'a> = (&'a str, &'a str, Option<[&'a str; 2]>);
+        let gemini = Some(["5h:10%", "7d:20%"]);
+        let cases: &[Case<'_>] = &[
+            (r#"{"id":"Orchestrator (Neon)","display_name":"Orchestrator (Neon)"}"#, "OrchNeon", gemini),
+            (r#"{"id":"Orchestrator (Carbon)","display_name":"Orchestrator (Carbon)"}"#, "OrchCarbon", gemini),
+            (r#"{"id":"Gemini Helium (High)","display_name":"Gemini Helium (High)","effort":"high"}"#, "Heliumhigh", gemini),
+            (r#""Gemini 4 Argon""#, "4Argon", gemini),
+            (r#"{"display_name":"Claude Opus 5.5 (Medium)"}"#, "Opus5.5med", Some(["5h:40%", "7d:70%"])),
+            (r#"{"display_name":"Sonnet 5 (1M context)"}"#, "Sonnet5", None),
+        ];
+        let mut wrong = Vec::new();
+        for (i, (model, token, pool)) in cases.iter().enumerate() {
+            let payload = format!(r#"{{"cwd":"/tmp/demo","account":{{"email":"user-a@example.com"}},"model":{},"quota":{}}}"#, model, quota);
+            let (line, _) = run_script(&format!(".gemini/antigravity-cli/agy_model_{}.sh", i), &gen(&test_config_no_ram()), &payload, &[]);
+            let p = plain(&line);
+            println!("AGY MODEL RENDERED>>>{}<<<", p);
+            if !p.starts_with("AG") {
+                wrong.push(format!("{}: AGY path did not identify as AG: {}", model, p));
+            }
+            if !p.split_whitespace().any(|t| t == *token) {
+                wrong.push(format!("{}: want the token {:?}: {}", model, token, p));
+            }
+            match pool {
+                Some(readings) => {
+                    for want in readings {
+                        if !p.contains(want) {
+                            wrong.push(format!("{}: want {:?}: {}", model, want, p));
+                        }
+                    }
+                }
+                None => {
+                    if p.contains("5h:") || p.contains("7d:") {
+                        wrong.push(format!("{}: a model with no pool still shows a quota: {}", model, p));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// Whatever shape a CLI reports the model in, dropping the vendor word must leave one token with no stray punctuation at either edge.
@@ -940,21 +964,35 @@ mod tests {
         assert_eq!(after, cache, "AGY rewrote Claude Code's rate-limit cache");
     }
 
-    /// What `vm_stat` prints on a 16 GB Apple Silicon Mac: active + wired + compressor = 634000 pages of 16384 bytes, 60.5% of 17179869184 bytes.
-    const VM_STAT_16GB: &str = r#"#!/bin/sh
-cat <<'EOF'
-Mach Virtual Memory Statistics: (page size of 16384 bytes)
-Pages free:                                7090.
-Pages active:                            252000.
-Pages inactive:                          243498.
-Pages speculative:                         2349.
-Pages wired down:                        186000.
-Pages occupied by compressor:            196000.
-EOF
-"#;
+    /// The `vm_stat` rows of a 16 GB Apple Silicon Mac (pages of 16384 bytes): (300000 - 40000) + 190000 + 180000 = 630000 held pages, 60.08% of 17179869184 bytes.
+    const VM_ROWS_16GB: [(&str, u64); 9] = [
+        ("Pages free", 7090),
+        ("Pages active", 252000),
+        ("Pages inactive", 243498),
+        ("Pages speculative", 2349),
+        ("Pages wired down", 190000),
+        ("Pages purgeable", 40000),
+        ("File-backed pages", 263498),
+        ("Anonymous pages", 300000),
+        ("Pages occupied by compressor", 180000),
+    ];
+
+    /// A `vm_stat` stand-in printing `VM_ROWS_16GB` padded like the real tool; `changes` replaces a row's pages (`Some`) or drops the row (`None`).
+    fn vm_stat_stub(changes: &[(&str, Option<u64>)]) -> String {
+        let rows: String = VM_ROWS_16GB
+            .iter()
+            .filter_map(|(name, pages)| match changes.iter().find(|(changed, _)| changed == name) {
+                Some((_, Some(replaced))) => Some((name, replaced)),
+                Some((_, None)) => None,
+                None => Some((name, pages)),
+            })
+            .map(|(name, pages)| format!("{:<34}{}.\n", format!("{}:", name), pages))
+            .collect();
+        format!("#!/bin/sh\ncat <<'EOF'\nMach Virtual Memory Statistics: (page size of 16384 bytes)\n{}EOF\n", rows)
+    }
 
     #[test]
-    fn macos_ram_is_the_held_pages_over_installed_memory_and_reads_the_size_once() {
+    fn macos_ram_is_the_app_wired_and_compressed_pages_over_installed_memory_and_reads_the_size_once() {
         let payload = r#"{"cwd":"/tmp/demo","model":"gemini-2.5-flash"}"#;
         let env = [("OSTYPE", "darwin22".to_string())];
         let cache = ".gemini/antigravity-cli/.aki-ram-cache";
@@ -963,17 +1001,49 @@ EOF
         };
 
         let name = ".gemini/antigravity-cli/ram_first.sh";
-        let files = [("bin/vm_stat", VM_STAT_16GB), ("bin/sysctl", "#!/bin/sh\necho 17179869184\n")];
+        let vm_stat = vm_stat_stub(&[]);
+        let files = [("bin/vm_stat", vm_stat.as_str()), ("bin/sysctl", "#!/bin/sh\necho 17179869184\n")];
         let (line, home) = run_script_env(name, &gen(&test_config()), payload, &files, &env);
         assert!(plain(&line).contains("\u{2685}60%"), "held pages over hw.memsize did not render 60%: {}", plain(&line));
         assert_eq!(cache_fields(&home)[1..], ["60", "17179869184"], "the size was not kept in the cache line");
 
         // An expired cache that already holds the size: `sysctl` fails here, so a re-read would blank the reading.
         let name = ".gemini/antigravity-cli/ram_cached_size.sh";
-        let files = [("bin/vm_stat", VM_STAT_16GB), ("bin/sysctl", "#!/bin/sh\nexit 1\n"), (cache, "1 5 17179869184\n")];
+        let files = [("bin/vm_stat", vm_stat.as_str()), ("bin/sysctl", "#!/bin/sh\nexit 1\n"), (cache, "1 5 17179869184\n")];
         let (line, home) = run_script_env(name, &gen(&test_config()), payload, &files, &env);
         assert!(plain(&line).contains("\u{2685}60%"), "the cached size was not used: {}", plain(&line));
         assert_eq!(cache_fields(&home)[1..], ["60", "17179869184"], "the refreshed line lost the cached size");
+    }
+
+    #[test]
+    fn macos_ram_reads_only_the_anonymous_purgeable_wired_and_compressor_rows() {
+        let payload = r#"{"cwd":"/tmp/demo","model":"gemini-2.5-flash"}"#;
+        let env = [("OSTYPE", "darwin22".to_string())];
+        // An expired line holding an old reading: a probe that yields nothing must not leave it standing.
+        let cache = ".gemini/antigravity-cli/.aki-ram-cache";
+        // (what changed against VM_ROWS_16GB, the RAM cell the line must show, None = no RAM cell)
+        type Case<'a> = (&'a str, &'a [(&'a str, Option<u64>)], Option<&'a str>);
+        let cases: &[Case<'_>] = &[
+            ("more active and file-backed pages", &[("Pages active", Some(352000)), ("File-backed pages", Some(363498))], Some("\u{2685}60%")),
+            ("more inactive pages, same anonymous", &[("Pages inactive", Some(343498))], Some("\u{2685}60%")),
+            ("purgeable above anonymous leaves no app memory", &[("Pages purgeable", Some(400000))], Some("\u{2685}35%")),
+            ("no anonymous row", &[("Anonymous pages", None)], None),
+            ("no purgeable row", &[("Pages purgeable", None)], None),
+        ];
+        let mut wrong = Vec::new();
+        for (i, (label, changes, want)) in cases.iter().enumerate() {
+            let vm_stat = vm_stat_stub(changes);
+            let files = [("bin/vm_stat", vm_stat.as_str()), ("bin/sysctl", "#!/bin/sh\necho 17179869184\n"), (cache, "1 5 17179869184\n")];
+            let (line, home) = run_script_env(&format!(".gemini/antigravity-cli/ram_rows_{}.sh", i), &gen(&test_config()), payload, &files, &env);
+            let p = plain(&line);
+            match want {
+                Some(cell) if !p.contains(cell) => wrong.push(format!("{}: want {}: {}", label, cell, p)),
+                None if p.contains('\u{2685}') => wrong.push(format!("{}: a missing row must blank the RAM cell: {}", label, p)),
+                None if home.join(cache).exists() => wrong.push(format!("{}: a probe that read nothing must remove the cache line: {}", label, p)),
+                _ => {}
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// The `jq` first on a Finder launch PATH records the PATH the script's tools see, so no real jq location can mask a missing dir.
@@ -2068,6 +2138,7 @@ EOF
             ("ag_before_marker", ours.clone(), true),
             ("ag_older", format!("{}# aki-agquota v{}\n", ours, routing - 1), true),
             ("ag_current", format!("{}# aki-agquota v{}\n", ours, routing), false),
+            ("ag_rlcache_older", format!("#!/bin/bash\n# aki-rlcache v{}\n# aki-agquota v{}\n", shipped - 1, routing), true),
             ("ag_not_ours", "#!/bin/bash\necho hand-written\n".to_string(), false),
         ];
         for (name, script, want) in ag_cases {
@@ -2505,8 +2576,8 @@ EOF
     fn a_marker_block_edit_bumps_its_version() {
         // (marker, line that ends the block, pinned version, pinned FNV-1a of the block body after the marker line)
         let pins: [(&str, &str, u32, u64); 2] = [
-            (RLCACHE_MARKER, AGQUOTA_MARKER, 11, 0x5c7790bd205166f3),
-            (AGQUOTA_MARKER, r#"_cwd="${JSON_CWD"#, 4, 0x1fb8107035028169),
+            (RLCACHE_MARKER, AGQUOTA_MARKER, 12, 0x5c7790bd205166f3),
+            (AGQUOTA_MARKER, r#"_cwd="${JSON_CWD"#, 5, 0xa23803e899fb0f85),
         ];
         for (marker, end, pinned_version, pinned_hash) in pins {
             let shipped = marker_version(TEMPLATE, marker).expect("the template carries the marker");

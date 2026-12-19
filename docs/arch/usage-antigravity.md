@@ -1,6 +1,6 @@
 # Antigravity IDE Local Proxy Quota Monitoring Reference
 
-> updated 2026-11-25 · v1.37.0
+> updated 2026-12-19 · v1.39.0
 
 This reference document explains the architecture, flow, and implementation details of local quota monitoring for the Google Antigravity IDE & CLI in this project.
 
@@ -19,7 +19,7 @@ This reference document explains the architecture, flow, and implementation deta
 
 The Antigravity IDE (Gemini-based desktop agent coding environment) runs a local native Language Server instance (`language_server_macos_arm`, `language_server_macos_x64`, etc.) which exposes local Connect RPC APIs. 
 
-Instead of making external network requests to Google Cloud Code APIs (which return simulated/dead data with `0%` usage), our tool queries this local server directly to fetch real-time, accurate quota metrics across all active pools (Gemini, Gemini 4 Argon, and Claude/OSS pools).
+Instead of making external network requests to Google Cloud Code APIs (which return simulated/dead data with `0%` usage), our tool queries this local server directly to fetch real-time, accurate quota metrics across all active pools (Gemini and Claude/GPT).
 
 ## Flow of Action
 
@@ -85,7 +85,7 @@ sequenceDiagram
 
 ### Per-account quota cache
 * **Why:** headless `agy -p "/usage"` signs in from the on-disk (Keychain) account only, so a session pinned to another account in RAM was never read live; its slot fell back to an old offline reading.
-* **Record:** every interactive agy turn already sends its account and `quota` (`gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly`: the same keys `/usage` uses as bucket ids) to the statusline. Block `aki-agquota` v4 of `statusline-unified.sh` turns that into the probe's two frame bodies in its single `jq` pass and writes them atomically to `~/.gemini/antigravity-cli/rate-limits/<email>.frame` (email sanitized like the tier record): line 1 the `STATUS` JSON (`email`, plus `userTier.name` when the turn has a tier), line 2 the `SUMMARY` in `/usage` shape (`command.data.groups[]`; group by key: `gemini-*` → `Gemini Models`, `3p-*` → `Claude and GPT models`; `reset_time` = turn time + `reset_in_seconds`, absent for a bare-number entry). A frame is rewritten only when the quota changed or the last write is 5 minutes old (fingerprint in a hidden `.<email>.fp` beside it, which the probe's `*.frame` glob skips), so a live session's frame never reaches the probe's 6 h cutoff. A turn without an email or without quota writes nothing; Claude Code never writes one.
+* **Record:** every interactive agy turn already sends its account and `quota` (`gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly`: the same keys `/usage` uses as bucket ids) to the statusline. Block `aki-agquota` of `statusline-unified.sh` turns that into the probe's two frame bodies in its single `jq` pass and writes them atomically to `~/.gemini/antigravity-cli/rate-limits/<email>.frame` (email sanitized like the tier record): line 1 the `STATUS` JSON (`email`, plus `userTier.name` when the turn has a tier), line 2 the `SUMMARY` in `/usage` shape (`command.data.groups[]`; group by key: `gemini-*` → `Gemini Models`, `3p-*` → `Claude and GPT models`; `reset_time` = turn time + `reset_in_seconds`, absent for a bare-number entry). A frame is rewritten only when the quota changed or the last write is 5 minutes old (fingerprint in a hidden `.<email>.fp` beside it, which the probe's `*.frame` glob skips), so a live session's frame never reaches the probe's 6 h cutoff. A turn without an email or without quota writes nothing; Claude Code never writes one.
 * **Read:** after the headless `/usage` frame, `get-antigravity-usage.sh` emits one `cli` frame per file modified in the last 6 hours, without `jq` (it prints the two lines verbatim). A line 1 that does not start with `{"email":` is skipped and logged. The headless frame comes first, so for the same account it wins and a file frame only fills gaps (`fill_gaps_from`); every other account becomes its own entry in `allAccounts`, which pinned slots and the per-account cache already read. With no agy or IDE process running, fresh files still answer the poll instead of the "not running" error.
 * **Staleness:** a file is the account's state as of its last turn; the payload is stamped with the poll time. After 6 hours without a turn the file is no longer read and the slot falls back to its offline cache entry.
 

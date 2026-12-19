@@ -28,7 +28,7 @@ esac
 # Characters an account address may keep in a per-account file name; every other character becomes "_". The usage probe finds the files by this same rule.
 ACCOUNT_FILE_UNSAFE='[^A-Za-z0-9@._+-]'
 
-# aki-rlcache v11 - one quota cache per account, CC only. Expiry/account/staleness gates are a DESIGN LOCK: docs/feat/statusline-customizer.md § Quota cache.
+# aki-rlcache v12 - one quota cache per account, CC only. Expiry/account/staleness gates are a DESIGN LOCK: docs/feat/statusline-customizer.md § Quota cache.
 if [ "$CLI" = "CC" ]; then
   _rl_config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   _rl_now=$(date +%s)
@@ -159,7 +159,7 @@ if [ "$CLI" = "CC" ]; then
   fi
 fi
 
-# aki-agquota v4 - every payload field the render reads, in one jq pass: AGY pool routing, the plan-tier record and the per-account quota frame below; bump on any change to either: docs/feat/statusline-customizer.md § Quota routing (AGY).
+# aki-agquota v5 - every payload field the render reads, in one jq pass (AGY pool routing, plan-tier record, per-account quota frame); bump on any change to it: docs/feat/statusline-customizer.md § Quota routing (AGY).
 if [ -n "$input" ]; then
   # Held in a variable: bash 3.2 brace-expands "{2,}" inside a single-quoted program written straight into "$(...)".
   _payload_fields='
@@ -167,8 +167,9 @@ if [ -n "$input" ]; then
     def num: if type == "number" then . else (tonumber? // 0) end;
     # Resolved once: .model is a plain string on older CLIs, and an unguarded .model.display_name on a string aborts the whole program.
     (if (.model | type) == "object" then (.model.display_name // .model.id // "") else (.model // "") end | tostring) as $model_name
-    # Argon models draw from the Gemini pool: docs/ref/fact-antigravity-quota-tiers.md § F-AG3.
-    | (if ($model_name | ascii_downcase | contains("gemini")) then "gemini" else "3p" end) as $pool
+    # Gemini and Orchestrator names read the Gemini pool, Claude and GPT the 3p pool, any other name no pool: docs/ref/fact-antigravity-quota-tiers.md § F-AG3.
+    | ($model_name | ascii_downcase | if contains("gemini") or contains("orchestrator") then "gemini" elif contains("claude") or contains("gpt") then "3p" else "" end) as $pool
+    | ([$model_name | capture("^orchestrator \\((?<planner>[^)]+)\\)$"; "i") | .planner] | first) as $planner
     | (if (.quota | type) == "object" then .quota else {} end) as $quota
     | (if (.rate_limits | type) == "object" then .rate_limits else {} end) as $rl
     | (.context_window | if type == "object" then . else {} end) as $ctx
@@ -203,10 +204,10 @@ if [ -n "$input" ]; then
     | [
       "JSON_NOW=" + ($now | @sh),
       "JSON_CWD=" + ((.cwd // .workspace.current_dir // "") | tostring | @sh),
-      # One compact token: drop the trailing "(...)" and the vendor word, then squeeze orphaned separators ("gemini-2.5-flash" must not open with "-").
-      "JSON_MODEL=" + ($model_name | sub(" *\\([^)]*\\)$"; "") | gsub("claude|gemini"; ""; "i") | gsub(" "; "") | gsub("[-_./]{2,}"; "-") | sub("^[-_./]+"; "") | sub("[-_./]+$"; "") | @sh),
+      # One compact token: drop the trailing "(...)" (an Orchestrator keeps it as its planner) and the vendor word, then squeeze orphaned separators ("gemini-2.5-flash" must not open with "-").
+      "JSON_MODEL=" + (if $planner != null then "Orch" + $planner else ($model_name | sub(" *\\([^)]*\\)$"; "")) end | gsub("claude|gemini"; ""; "i") | gsub(" "; "") | gsub("[-_./]{2,}"; "-") | sub("^[-_./]+"; "") | sub("[-_./]+$"; "") | @sh),
       "JSON_EFFORT=" + (if $effort_field != "" then $effort_field
-          else ([$model_name | capture(".*\\((?<e>[^)]+)\\)") | .e] | first // "" | if ascii_downcase == "thinking" then "" else . end) end
+          else ([$model_name | capture("\\((?<e>minimal|low|medium|high|xhigh|max)\\)$"; "i") | .e] | first // "") end
         | ascii_downcase | if . == "medium" then "med" else . end | @sh),
       "JSON_COST_CENTS=" + (.cost.total_cost_usd | num | . * 100 | round | @sh),
       "JSON_DUR=" + ((.cost.total_duration_ms // .duration_ms) | num | floor | @sh),
@@ -573,18 +574,21 @@ if [ "$EN_ram" = 1 ]; then
     [ -n "$_ram_old" ] && printf '%s %s%s\n' "$_now" "$_ram_old" "${_ram_memsize:+ $_ram_memsize}" 2>/dev/null > "$_ram_cache"
     _ram_new=""
     if [[ "$OSTYPE" == "darwin"* ]]; then
-      # RAM held = active + wired + compressor pages, not memory_pressure's headroom; hw.memsize rides in the cache line: docs/feat/statusline-customizer.md § RAM reading.
+      # RAM held = (anonymous - purgeable) + wired + compressor pages (Activity Monitor's Memory Used); hw.memsize rides in the cache line: docs/feat/statusline-customizer.md § RAM reading.
       _vm=$(vm_stat 2>/dev/null)
       [ -z "$_ram_memsize" ] && _ram_memsize=$(sysctl -n hw.memsize 2>/dev/null)
       case "$_ram_memsize" in ''|*[!0-9]*) _ram_memsize="" ;; esac
       _vm_pagesize="${_vm#*page size of }"
       _vm_pagesize="${_vm_pagesize%% *}"
-      vm_pages "Pages active"; _vm_active="$VM_PAGES"
+      vm_pages "Anonymous pages"; _vm_anon="$VM_PAGES"
+      vm_pages "Pages purgeable"; _vm_purgeable="$VM_PAGES"
       vm_pages "Pages wired down"; _vm_wired="$VM_PAGES"
       vm_pages "Pages occupied by compressor"; _vm_compressed="$VM_PAGES"
       case "$_vm_pagesize" in ''|*[!0-9]*) _vm_pagesize="" ;; esac
-      if [ -n "$_vm_active" ] && [ -n "$_vm_wired" ] && [ -n "$_vm_compressed" ] && [ -n "$_vm_pagesize" ] && [ -n "$_ram_memsize" ] && [ "$_ram_memsize" -gt 0 ]; then
-        _ram_new=$(( ((_vm_active + _vm_wired + _vm_compressed) * _vm_pagesize * 100 + _ram_memsize / 2) / _ram_memsize ))
+      if [ -n "$_vm_anon" ] && [ -n "$_vm_purgeable" ] && [ -n "$_vm_wired" ] && [ -n "$_vm_compressed" ] && [ -n "$_vm_pagesize" ] && [ -n "$_ram_memsize" ] && [ "$_ram_memsize" -gt 0 ]; then
+        _vm_app=$(( _vm_anon - _vm_purgeable ))
+        [ "$_vm_app" -lt 0 ] && _vm_app=0
+        _ram_new=$(( ((_vm_app + _vm_wired + _vm_compressed) * _vm_pagesize * 100 + _ram_memsize / 2) / _ram_memsize ))
         [ "$_ram_new" -gt 100 ] && _ram_new=100
       fi
     elif [[ "$OSTYPE" == linux* ]] && [ -r /proc/meminfo ]; then
@@ -594,10 +598,13 @@ if [ "$EN_ram" = 1 ]; then
       done < /proc/meminfo
       [ "$_mt" -gt 0 ] && [ "$_ma" -gt 0 ] && _ram_new=$(( ((_mt - _ma) * 100 + _mt / 2) / _mt ))
     fi
+    # The cell shows what the probe returned; a probe that returned nothing removes the line so the next render probes again instead of reading the old number as fresh.
+    mem_pct="$_ram_new"
     if [ -n "$_ram_new" ]; then
-      mem_pct="$_ram_new"
       mkdir -p "${_ram_cache%/*}" 2>/dev/null
       printf '%s %s%s\n' "$_now" "$mem_pct" "${_ram_memsize:+ $_ram_memsize}" 2>/dev/null > "$_ram_cache"
+    else
+      rm -f "$_ram_cache" 2>/dev/null
     fi
   fi
   # Static grey like the cache reading: whole-machine RAM is context, not something the ladder should escalate about mid-session.
