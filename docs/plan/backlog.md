@@ -1,6 +1,6 @@
 # Backlog
 
-Snapshot từ `.akidevsync/notes.json` và trạng thái repo ngày 2026-12-13. Chỉ giữ việc còn mở; việc đã làm nằm trong `docs/plan/done/`, kết quả điều tra nằm trong `docs/research/`.
+Snapshot từ `.akidevsync/notes.json` và trạng thái repo ngày 2026-12-20: không còn ghi chú nào mở. Chỉ giữ việc còn mở; việc đã làm nằm trong `docs/plan/done/`, kết quả điều tra nằm trong `docs/research/`. Mã `task-…` nhắc ở đây và trong các doc khác tra tại `docs/plan/done/task-notes-archive-dec20.md`.
 
 ## Đã quyết (2026-09-20, /akithink tự chạy)
 
@@ -52,4 +52,4 @@ Không còn mục nào.
 
 - **Remote ingress**: code xong, plan đã vào `docs/plan/done/remote-ingress-rework.md`. Phần còn lại là cấu hình trên máy owner, không phải việc của repo: cài đặt Remote trên Mac này vẫn trỏ `https://lvamac.akitao.com`, một tên cũ không có DNS cũng không có tunnel, nên lúc này chỉ dùng được qua LAN. Hướng đã chốt nằm ở `docs/research/remote-ingress-shared-vs-separate.md`: Dev Sync dùng subdomain và tunnel riêng, không chung với tunnel `mba20` của aki-mcp-sv.
 - **Release**: 1.33.1 ra 2026-10-20, đóng `task-1789578897581` (usage AGY CLI). 1.33.0 ra 2026-10-07, đóng `task-1789604877926` (kéo-thả file từ ngoài làm app mất trang, commit `e37437c`). Chuỗi kiểm tra runtime của ba plan 1–3 đóng 2026-10-07: 1.32.0 chạy hằng ngày trên Mac từ hôm ra mà không lỗi, owner xác nhận; plan và `docs/plan/done/1.32.0-mac-handoff.md` đã vào `done/`, các task note #6 đã done.
-- Các pinned note đã `done: true` không phải backlog. Nếu cần dọn UI, unpin/xoá chúng trong Task Notes thay vì giữ lịch sử ở file này.
+- Ghi chú đã `done: true` không phải backlog. Khi danh sách dài, ghi chúng vào một bản lưu trong `docs/plan/done/` như `task-notes-archive-dec20.md` rồi xoá khỏi Task Notes, không giữ lịch sử ở file này.

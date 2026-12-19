@@ -10,8 +10,7 @@ export function setPopupLabels(next) {
 // Modal-only defaults: SweetAlert2 warns when heightAuto or focusCancel are passed to a toast.
 const MODAL_DEFAULTS = { heightAuto: false, reverseButtons: true, focusCancel: true }
 
-// SweetAlert2 shows one popup at a time; a toast fired over an open modal replaces it and resolves
-// the modal as dismissed (so a confirm reads false). Defer toasts until the active modal closes.
+// SweetAlert2 shows one popup at a time: a toast over an open modal would replace it and make a confirm read false, so toasts wait until the modal closes.
 let openModal
 let loadedSwal = null
 

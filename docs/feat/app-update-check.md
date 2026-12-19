@@ -1,8 +1,8 @@
 # App Update Check
 
-> updated 2026-08-16 · v1.24.0
+> updated 2026-12-20 · v1.39.0
 
-A background update checking mechanism that automatically queries the latest release on GitHub upon app startup, with an option to trigger manual checks and receive instant Toast notifications.
+A background update checking mechanism that queries the latest release on GitHub at app startup and every 6 hours while the app stays open, with an option to trigger manual checks and receive instant Toast notifications.
 
 ```mermaid
 sequenceDiagram
@@ -10,7 +10,7 @@ sequenceDiagram
     participant BE as Rust Backend (system.rs)
     participant GH as GitHub API (Releases)
 
-    Note over FE: Auto (onMounted) or click "Check for Updates"
+    Note over FE: Launch, every 6 h, or click "Check for Updates"
     FE->>BE: invoke("check_for_updates")
     Note over BE: create_command("curl")
     BE->>GH: GET /repos/lacvietanh/aki-dev-sync/releases/latest
@@ -26,7 +26,8 @@ sequenceDiagram
 
 ## Behavior
 
-- **Automatic Check on Startup**: When the app is mounted (`onMounted` in `AppHeader.vue`), it silently runs a check via the Rust backend.
+- **Automatic Check on Startup**: on the host, `onHostBoot` in `AppHeader.vue` silently runs a check via the Rust backend. A newer release lights the badge and opens the update dialog once per version (dismissing it is remembered under `aki-devsync-update-dismissed`).
+- **Check while open**: the host repeats the check every 6 hours (`UPDATE_POLL_MS`) until a newer release is found. It only lights the badge and never opens the dialog, so it does not interrupt work.
 - **Update Badge**: If a newer version is available on GitHub compared to the local build version, a green badge (`Update`) appears next to the version number in the header.
 - **Click to Download**: Clicking on the update badge opens the GitHub releases page in the default web browser.
 - **Manual Check**: A **Check for Updates** menu item is located in the Logo dropdown menu (top-left logo icon).
@@ -60,7 +61,7 @@ The feature is split into backend extraction and frontend comparison to avoid CO
       .map_err(|e| format!("spawn_blocking panicked: {}", e))?
   }
   ```
-- The `--connect-timeout 5 --max-time 15` flags bound the request on both ends: `spawn_blocking` keeps a hung request off the UI thread, but without a timeout it would still pin one OS thread forever, and this command runs on every app launch.
+- The `--connect-timeout 5 --max-time 15` flags bound the request on both ends: `spawn_blocking` keeps a hung request off the UI thread, but without a timeout it would still pin one OS thread forever, and this command runs on every app launch and every 6 hours after it.
 - It executes `curl` to fetch release info from GitHub's API: `https://api.github.com/repos/lacvietanh/aki-dev-sync/releases/latest`
 - Uses `create_command` (defined in `system.rs`) to inject correct path environments (e.g. `/opt/homebrew/bin:/usr/local/bin`), preventing `executable not found` errors when running the application as a standalone GUI macOS bundle.
 
