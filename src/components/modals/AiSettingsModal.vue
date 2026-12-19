@@ -38,7 +38,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import BaseModal from './BaseModal.vue'
 import { invoke } from '../../utils/tauri'
-import { aiSettings, setAiSettings, DEFAULT_EXPLAIN_PROMPT, effectiveExplainPrompt, effectiveAgyModel } from '../../store/aiSettingsStore'
+import { aiSettings, setAiSettings, DEFAULT_AGY_MODEL, DEFAULT_EXPLAIN_PROMPT, effectiveExplainPrompt, effectiveAgyModel } from '../../store/aiSettingsStore'
 
 const props = defineProps({ show: Boolean })
 const emit = defineEmits(['close'])
@@ -57,13 +57,18 @@ watch(() => props.show, async (v) => {
   modelsError.value = ''
   try {
     models.value = await invoke('list_agy_models')
+    local.agy_model = effectiveAgyModel(models.value.map((m) => m.id), local.agy_model)
   } catch (e) {
     modelsError.value = String(e)
   }
 })
 
 function save() {
-  setAiSettings({ ...local, explain_prompt: promptText.value.trim() === DEFAULT_EXPLAIN_PROMPT ? '' : promptText.value })
+  setAiSettings({
+    ...local,
+    agy_model: local.agy_model === DEFAULT_AGY_MODEL ? '' : local.agy_model,
+    explain_prompt: promptText.value.trim() === DEFAULT_EXPLAIN_PROMPT ? '' : promptText.value,
+  })
   emit('close')
 }
 </script>

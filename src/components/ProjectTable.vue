@@ -432,7 +432,7 @@
 <script setup>
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { invoke } from '../utils/tauri';
-import { effectiveAgyModel, effectiveExplainPrompt } from '../store/aiSettingsStore';
+import { aiSettings, effectiveAgyModel, effectiveExplainPrompt } from '../store/aiSettingsStore';
 import AiSettingsModal from './modals/AiSettingsModal.vue';
 import { useProjects } from '../composables/useProjects';
 import { useLogs } from '../composables/useLogs';
@@ -683,7 +683,9 @@ async function requestExplain(p) {
       time_only_push: projectRuntime.value[p.id]?.timeOnlyPush || 0,
       time_only_pull: projectRuntime.value[p.id]?.timeOnlyPull || 0,
     };
-    const agyCmd = await invoke('explain_sync_status', { project: p, status, model: effectiveAgyModel(), prompt: effectiveExplainPrompt() });
+    // The list only checks a stored pick, so with none agy is not asked; a failed list leaves the pick standing, and a missing agy is reported by explain_sync_status below.
+    const listedIds = aiSettings.value.agy_model ? await invoke('list_agy_models').then((models) => models.map((m) => m.id), () => []) : [];
+    const agyCmd = await invoke('explain_sync_status', { project: p, status, model: effectiveAgyModel(listedIds), prompt: effectiveExplainPrompt() });
     explainState.value = { ...explainState.value, [p.id]: { loading: false } };
     document.getElementById(`conflict-popup-${p.id}`)?.hidePopover();
     openExplainTerminal(p, agyCmd);

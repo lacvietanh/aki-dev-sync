@@ -15,10 +15,10 @@ Then two lines: "PUSH would ..." and "PULL would ..." stating the concrete conse
 Add a last line only if it changes what they would do: a stale remote, an old last sync, unverified files.
 Hard limits: never recommend which side to keep, never rate confidence, never suggest commands or actions - describe only, and only facts from the JSON or from what you just read. If a diff is missing, say so in one line and use sizes and times.`
 
-// agy carries its thinking tier in the model slug (no effort dial); default = newest Flash `-high` (akidevrule harness-facts.md § Model tiers).
-export const DEFAULT_AGY_MODEL = 'gemini-3.8-flash-high'
-// An empty explain_prompt = use the built-in default, so improvements to it reach everyone who never customised it.
-const DEFAULTS = { agy_model: DEFAULT_AGY_MODEL, explain_prompt: '' }
+// agy carries its thinking tier in the model slug (no effort dial); Helium is the default because every plan offers it.
+export const DEFAULT_AGY_MODEL = 'gemini-helium-high'
+// An empty agy_model or explain_prompt = use the built-in default, so a new default or an improved prompt reaches everyone who never customised it.
+const DEFAULTS = { agy_model: '', explain_prompt: '' }
 
 function load() {
   try {
@@ -43,7 +43,8 @@ export function effectiveExplainPrompt() {
   return aiSettings.value.explain_prompt || DEFAULT_EXPLAIN_PROMPT
 }
 
-/** The model Explain runs: the owner's pick, else the default slug (agy refuses to start without one). */
-export function effectiveAgyModel() {
-  return aiSettings.value.agy_model || DEFAULT_AGY_MODEL
+/** The model Explain runs: the pick if `agy models` lists it, else the default; with no list (empty or the call failed) the pick stands, so a failed call never discards a choice. */
+export function effectiveAgyModel(listedIds = [], picked = aiSettings.value.agy_model) {
+  if (!picked) return DEFAULT_AGY_MODEL
+  return listedIds.length === 0 || listedIds.includes(picked) ? picked : DEFAULT_AGY_MODEL
 }

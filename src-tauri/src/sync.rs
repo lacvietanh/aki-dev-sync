@@ -2065,21 +2065,40 @@ fn parse_agy_models(stdout: &str) -> Vec<AgyModel> {
         .collect()
 }
 
+/// Longer than agy's own 10s network give-up, so agy's message still gets through; past it a silent network no longer holds the caller.
+const AGY_MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Runs `agy models` and returns its stdout; the output (about 1 KB) is read after exit, far below a pipe buffer.
+fn run_agy_models(agy_bin: &str, limit: std::time::Duration) -> Result<String, String> {
+    let mut child = crate::system::create_command(agy_bin)
+        .arg("models")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("agy models failed: {}", e))?;
+    match crate::remote_shell::wait_within(&mut child, limit) {
+        Ok(crate::remote_shell::ChildEnd::Exited(_)) => {}
+        Ok(crate::remote_shell::ChildEnd::TimedOut) => {
+            return Err(format!("agy did not answer within {} seconds", limit.as_secs()));
+        }
+        Err(e) => return Err(format!("agy models failed: {}", e)),
+    }
+    let out = child.wait_with_output().map_err(|e| format!("agy models failed: {}", e))?;
+    if !out.status.success() {
+        return Err(format!(
+            "agy models exited non-zero: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 #[tauri::command]
 pub async fn list_agy_models() -> Result<Vec<AgyModel>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let agy_bin = resolve_agy_bin().ok_or_else(|| "agy is not installed".to_string())?;
-        let out = crate::system::create_command(&agy_bin)
-            .arg("models")
-            .output()
-            .map_err(|e| format!("agy models failed: {}", e))?;
-        if !out.status.success() {
-            return Err(format!(
-                "agy models exited non-zero: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        Ok(parse_agy_models(&String::from_utf8_lossy(&out.stdout)))
+        run_agy_models(&agy_bin, AGY_MODELS_TIMEOUT).map(|stdout| parse_agy_models(&stdout))
     })
     .await
     .map_err(|e| format!("list_agy_models task join error: {}", e))?
@@ -2248,6 +2267,22 @@ mod tests {
             (m[0].id.as_str(), m[0].label.as_str()),
             ("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn agy_models_that_never_answer_fail_at_the_limit() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_dir::TestDir::new("sync", "agy-silent");
+        let stub = dir.join("agy");
+        std::fs::write(&stub, "#!/bin/sh\nexec sleep 8\n").unwrap();
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let started = std::time::Instant::now();
+        let err = run_agy_models(&stub.to_string_lossy(), std::time::Duration::from_secs(1)).unwrap_err();
+
+        assert_eq!(err, "agy did not answer within 1 seconds");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "waited {:?}", started.elapsed());
     }
 
     #[test]

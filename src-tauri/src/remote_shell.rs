@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -85,23 +85,15 @@ pub(crate) fn run_remote_shell(
             .map_err(|e| format!("Failed to write to stdin: {}", e))?;
     }
 
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) => {
-                if start.elapsed() >= Duration::from_secs(timeout_secs) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!(
-                        "script timed out after {}s (killed) host={}",
-                        timeout_secs, host
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => return Err(format!("Failed to poll script: {}", e)),
+    let status = match wait_within(&mut child, Duration::from_secs(timeout_secs)) {
+        Ok(ChildEnd::Exited(s)) => s,
+        Ok(ChildEnd::TimedOut) => {
+            return Err(format!(
+                "script timed out after {}s (killed) host={}",
+                timeout_secs, host
+            ));
         }
+        Err(e) => return Err(format!("Failed to poll script: {}", e)),
     };
 
     let stdout = out_handle.join().unwrap_or_default();
@@ -111,6 +103,28 @@ pub(crate) fn run_remote_shell(
         stdout,
         stderr,
     })
+}
+
+pub(crate) enum ChildEnd {
+    Exited(ExitStatus),
+    /// Killed and reaped at the limit.
+    TimedOut,
+}
+
+/// Waits for `child` up to `limit`; past it the child is killed and reaped, so the caller never leaves a process behind.
+pub(crate) fn wait_within(child: &mut Child, limit: Duration) -> std::io::Result<ChildEnd> {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(ChildEnd::Exited(status));
+        }
+        if start.elapsed() >= limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(ChildEnd::TimedOut);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn spawn_shell(shell: Shell, host: &str, local: bool) -> std::io::Result<std::process::Child> {
@@ -176,6 +190,18 @@ fi"#,
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_past_the_limit_is_killed_and_reaped() {
+        let mut child = Command::new("sleep").arg("120").spawn().unwrap();
+        let pid = child.id().to_string();
+
+        let end = wait_within(&mut child, Duration::from_millis(200)).unwrap();
+
+        assert!(matches!(end, ChildEnd::TimedOut));
+        let alive = Command::new("kill").args(["-0", &pid]).stderr(Stdio::null()).status().unwrap().success();
+        assert!(!alive, "the child (pid {}) is still there", pid);
+    }
 
     #[test]
     fn a_local_shell_sees_the_macos_install_dirs_in_both_modes() {
