@@ -1,5 +1,5 @@
 <template>
-  <div class="task-list-panel">
+  <div class="task-list-panel" @click="onPanelClick">
     <div class="tasks-summary-bar mb-3" v-if="summary.total > 0">
       <div class="tasks-summary">
         <span v-if="summary.doing > 0" class="stat s-doing">{{ summary.doing }} pinned</span>
@@ -33,7 +33,7 @@
     </div>
 
     <!-- List wrapper to cleanly separate empty state from transition group -->
-    <div class="task-list-wrapper">
+    <div class="task-list-wrapper" :class="{ 'has-floor': tasks.length >= FLOOR_MIN_ROWS }">
       <div v-if="tasks.length === 0" class="task-empty-state">
         <i class="fa-regular fa-circle-check fa-2x mb-2 text-muted"></i>
         <p>No tasks yet. Add what you are working on.</p>
@@ -45,7 +45,7 @@
           :key="task.id"
           :ref="(el) => setRowEl(task.id, el)"
           class="task-item-row"
-          :class="[{ 'is-done': task.done, 'has-detail': !!task.detail }]"
+          :class="[{ 'is-done': task.done, 'has-detail': !!task.detail, 'is-detail-open': openDetailId === task.id }]"
           @focusin="rememberFocus(task.id, $event)"
           @focusout="rememberFocus(task.id, $event)"
         >
@@ -88,10 +88,13 @@
               @input="$emit('edit', 'detail', task.id, $event.target.value)"
               @blur="$emit('commit', 'detail', task.id)"
               data-field="detail"
+              @click="openDetail(task.id)"
+              @keyup="openDetail(task.id)"
               class="task-detail-textarea"
+              :class="{ 'is-open': openDetailId === task.id }"
               placeholder="Add detail description..."
               :maxlength="TASK_DETAIL_MAX"
-              :disabled="disabled || task.done"
+              :readonly="disabled || task.done"
               rows="1"
             ></textarea>
           </div>
@@ -144,6 +147,27 @@ const props = defineProps({
 const emit = defineEmits(['add', 'toggle', 'remove', 'edit', 'commit', 'update:hideCompleted', 'update:newTitle'])
 
 const copiedTaskId = ref(null)
+
+// Three rows are already taller than the 120px list floor; with fewer the list is never squeezed (the dialog body scrolls) and the dialog stays as short as its content.
+const FLOOR_MIN_ROWS = 3
+
+// One detail shows in full at a time. Opened by click or keyup, never focus or blur: those fire on mousedown, the rows below would move before mouseup and the click on a button there would be lost.
+const openDetailId = ref(null)
+function onPanelClick(e) {
+  if (!e.target.matches('[data-field="detail"]')) openDetailId.value = null
+}
+
+// Opening closes the previous detail, which may sit above this row: scroll back by however far the row moved so it stays under the pointer, then far enough to show its new end, never past its own top.
+async function openDetail(taskId) {
+  if (openDetailId.value === taskId) return
+  const row = rowEls.get(taskId)
+  const list = row.parentElement
+  const before = row.offsetTop - list.scrollTop
+  openDetailId.value = taskId
+  await nextTick()
+  const hiddenBelow = Math.min(before + row.offsetHeight - list.clientHeight, before)
+  list.scrollTop += row.offsetTop - list.scrollTop - before + Math.max(0, hiddenBelow)
+}
 
 function submitNew() {
   // Backstop for the disabled input: `@keyup.enter` still fires on some IME/automation paths.
@@ -217,6 +241,8 @@ watch(
     else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight
     }
+    // The dialog body scrolls too and may show only part of the list: bring the list fully into view so the row is visible in the dialog, not only in the list.
+    list.scrollIntoView({ block: 'nearest' })
     fieldEl(taskId, field)?.focus({ preventScroll: true })
   },
   { flush: 'post' }
@@ -323,11 +349,31 @@ watch(
   font-size: 13px;
 }
 
+/* The dialog body is a flex column (`.notes-dialog > .modal-body`, main.css): panel, wrapper and list hand down the height left, and the list stays the scroller. */
+.task-list-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.task-list-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+
+.task-list-wrapper.has-floor {
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+
 .task-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 400px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   position: relative;
 }
@@ -374,9 +420,13 @@ watch(
 }
 
 .task-item-row.is-done {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+/* An open detail is being read, so its row drops the dimming. */
+.task-item-row.is-done:not(.is-detail-open) {
   opacity: 0.45;
   filter: grayscale(0.6);
-  background: rgba(0, 0, 0, 0.15);
 }
 
 .task-states-left {
@@ -456,6 +506,7 @@ watch(
 }
 
 .task-detail-textarea {
+  --detail-line-height: 1.4;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -467,16 +518,24 @@ watch(
   overflow-y: hidden;
   font-family: inherit;
   width: 100%;
-  line-height: 1.4;
+  line-height: var(--detail-line-height);
   field-sizing: content;
+  /* Collapsed: three lines plus a half line that fades out, so a fourth line is visibly cut and a three-line detail looks untouched. */
+  max-height: calc(3.5 * var(--detail-line-height) * 1em);
+  mask-image: linear-gradient(to bottom, black calc(3 * var(--detail-line-height) * 1em), transparent calc(3.5 * var(--detail-line-height) * 1em));
 }
 
-.task-detail-textarea:focus:not(:disabled) {
+.task-detail-textarea.is-open {
+  max-height: none;
+  mask-image: none;
+}
+
+.task-detail-textarea:focus:not(:read-only) {
   border-bottom-color: var(--border-color);
   color: var(--text-light);
 }
 
-.is-done .task-detail-textarea {
+.is-done .task-detail-textarea:not(.is-open) {
   color: var(--text-darker);
 }
 

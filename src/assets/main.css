@@ -1274,7 +1274,9 @@ input:checked+.slider:before {
   justify-content: center;
   align-items: center;
   z-index: var(--z-modal);
-  padding: 20px;
+  --overlay-pad: 20px;
+  --dialog-max-h: 90vh;
+  padding: var(--overlay-pad);
 }
 
 /* Dialog & toast (SweetAlert2) — ui.B6 + AkiTauri §1.6 + tauri.B1.
@@ -1311,7 +1313,7 @@ body.swal2-toast-shown .swal2-container {
   border-radius: 8px;
   width: 100%;
   max-width: 800px;
-  max-height: 90vh;
+  max-height: var(--dialog-max-h);
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 40px var(--shadow-ink);
@@ -1350,6 +1352,17 @@ body.swal2-toast-shown .swal2-container {
   padding: 16px;
   flex: 1;
   overflow-y: auto;
+}
+
+/* The two Notes dialogs. The body is a flex column so the task list takes the height the dialog has left, and stays the scroller when its children outgrow it. The box is anchored to the top edge a full-height (`--dialog-max-h`) dialog is centred at, so it only grows downward. */
+.notes-dialog {
+  align-self: flex-start;
+  margin-top: calc((100vh - var(--dialog-inset-top) - 2 * var(--overlay-pad) - var(--dialog-max-h)) / 2);
+}
+
+.notes-dialog > .modal-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .modal-footer {
@@ -1759,7 +1772,7 @@ html.fx-glass .terminal-header {
   }
 
   /* Modal chrome eats a large share of a narrow window; trim the padding, keep the structure. */
-  .modal-overlay { padding: 8px; }
+  .modal-overlay { --overlay-pad: 8px; }
   .modal-header  { padding: 8px 10px; }
   .modal-body    { padding: 10px; }
   .modal-footer  { padding: 8px 10px; }

@@ -1,5 +1,5 @@
 <template>
-  <BaseModal :show="showGlobalNote" @close="closeGlobalNote" container-class="global-note-modal">
+  <BaseModal :show="showGlobalNote" @close="closeGlobalNote" container-class="global-note-modal notes-dialog">
     <template #title>
       <i class="fa-solid fa-note-sticky mr-1"></i> Global Note
     </template>
@@ -68,20 +68,7 @@ const collection = useGlobalTaskCollection()
 }
 
 .global-notes-field :deep(.project-notes-textarea) {
-  /* min-height is derived, not guessed: font-size 13px x line-height 1.6 = 20.8px per line;
-     2 lines (this file's `:rows="2"`) = 41.6px, rounded up to 42px. The textarea has zero padding and
-     a 1px transparent border-bottom (NotesField.vue's base rule), both outside the content box under
-     the default content-box sizing, so 42px is the exact content floor for 2 rows - not a round number
-     like the old 320px/190px.
-     field-sizing is reset to `fixed` (the property's initial value), overriding NotesField's base
-     `field-sizing: content`. That base value is inert here anyway - WKWebView (this app's Tauri
-     runtime is WebKit/Safari, not Chromium) does not implement `field-sizing` - but resetting it
-     removes any dependency on that support existing, now or in a future WebKit version, since an
-     auto-content-sizing textarea is exactly the kind of box that can fight a manual `resize` drag.
-     Sizing here is deliberately driven only by min-height/max-height/resize, the same mechanism
-     this file always used successfully (only the floor's px value was ever wrong) - dropping the
-     floor outright (rows="2" + no min-height at all, tried previously) left the box with no
-     explicit CSS height for `resize` to use as its drag baseline, which is what broke dragging. */
+  /* min-height 42px = two lines of 13px at line-height 1.6; field-sizing: fixed overrides NotesField's auto-grow. */
   field-sizing: fixed;
   min-height: 42px;
   max-height: 60vh;

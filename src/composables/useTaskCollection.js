@@ -11,6 +11,22 @@ let saveTimer = null
 
 const draftKey = (owner, field, taskId) => `${owner}|${field}|${taskId}`
 
+// A blur on mousedown that trims a field moves the control under the pointer before the click completes, so the trim waits for the release.
+let pointerHeld = false
+let tracking = false
+const afterRelease = []
+function trackPointer() {
+  if (tracking || typeof window === 'undefined') return
+  tracking = true
+  const release = () => {
+    pointerHeld = false
+    setTimeout(() => afterRelease.splice(0).forEach((run) => run()), 0)
+  }
+  window.addEventListener('pointerdown', () => (pointerHeld = true), true)
+  window.addEventListener('pointerup', release, true)
+  window.addEventListener('pointercancel', release, true)
+}
+
 /** The stored text a draft shadows; undefined when its task is gone from the store. */
 function storedText({ source, owner, field, taskId }) {
   const stored = source.read(owner)
@@ -63,6 +79,7 @@ export function flushDrafts() {
  * @param {(owner: string, patch: object) => any} apply - Persist funnel for one owner.
  */
 export function useTaskCollection({ owner, read, apply }) {
+  trackPointer()
   const source = markRaw({ read, apply })
   const hideCompleted = ref(false)
   // Fields typed in since their last blur; only those are trimmed, so a blur on an untouched field writes nothing.
@@ -103,21 +120,31 @@ export function useTaskCollection({ owner, read, apply }) {
   /** One keystroke in a title, a detail (`taskId`) or the notes (`taskId` ''): shown at once, saved within SAVE_DELAY_MS. */
   function edit(field, taskId, text) {
     const id = owner()
-    if (id == null) return
+    if (id != null) setDraft(id, field, taskId, text)
+  }
+
+  function setDraft(id, field, taskId, text) {
     const key = draftKey(id, field, taskId)
     drafts.set(key, { source, owner: id, field, taskId, text })
     typedSinceBlur.add(key)
     if (!saveTimer) saveTimer = setTimeout(flushDrafts, SAVE_DELAY_MS)
   }
 
-  /** Blur: typed detail and notes are trimmed as they always were, then everything pending is saved now. */
+  /** Trims one typed field of the owner `id` names, which may no longer be the one shown (a dialog closed by the same click). */
+  function trimTyped(id, field, taskId) {
+    const text = draftText(id, field, taskId) ?? storedText({ source, owner: id, field, taskId })
+    if (typeof text === 'string' && text.trim() !== text) setDraft(id, field, taskId, text.trim())
+    typedSinceBlur.delete(draftKey(id, field, taskId))
+  }
+
+  /** Blur: typed detail and notes are trimmed as they always were (after the release when a button is held), then everything pending is saved now. */
   function commit(field, taskId) {
     const id = owner()
     if (id == null) return
     const key = draftKey(id, field, taskId)
     if (field !== 'title' && typedSinceBlur.has(key)) {
-      const text = draftText(id, field, taskId) ?? storedText({ source, owner: id, field, taskId })
-      if (typeof text === 'string' && text.trim() !== text) edit(field, taskId, text.trim())
+      if (pointerHeld) afterRelease.push(() => { trimTyped(id, field, taskId); flushDrafts() })
+      else trimTyped(id, field, taskId)
     }
     typedSinceBlur.delete(key)
     return flushDrafts()

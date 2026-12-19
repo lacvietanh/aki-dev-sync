@@ -1,5 +1,5 @@
 <template>
-  <BaseModal :show="showTasksModal" @close="closeTasksModal" container-class="tasks-modal" header-class="header-tasks">
+  <BaseModal :show="showTasksModal" @close="closeTasksModal" container-class="tasks-modal notes-dialog" header-class="header-tasks">
     <template #title>
       <div class="tasks-modal-header-title" v-if="tasksProject">
         <img

@@ -1,6 +1,6 @@
 # Task List & Notes — shared engine, two data sources
 
-> updated 2026-12-12 · v1.38.0
+> updated 2026-12-20 · v1.39.0
 
 A lightweight task list and note-taking module, available in two places that now share one engine: **per-project** (the `TASKS` column, right before `GIT`) and **Global Note** (the titlebar sticky-note icon). Same add/pin/wish/done/notes behavior in both — only what backs the data differs.
 
@@ -11,7 +11,7 @@ A lightweight task list and note-taking module, available in two places that now
 | Pure logic | `src/utils/tasks.js` | `normalizeTasks` (migrations, non-mutating), `sortTasks` (3-tier order), `countOpen`/`countPinned`/`summarize`, `makeTask`, `mergeTaskPatch` (the JS copy of Rust's merge rule, for the optimistic update). No Vue, no persistence. |
 | Factory | `src/composables/useTaskCollection.js` | `useTaskCollection({ owner, read, apply })` — one task list + one notes field over *any* data source, showing the owner `owner()` names now. Typing goes through `edit(field, taskId, text)` into a draft that `flushDrafts` saves (§ Saving); `addTask`/`toggleProp`/`removeTask` each send one entity-scoped patch to `apply(owner, patch)` (§ Outside writers). `read(owner)` also answers `tasksKnown`: false while the list may be incomplete (a project file not read yet, or unreadable). `hideCompleted` is local per instance (transient UI, never persisted). |
 | List UI | `src/components/tasks/TaskListPanel.vue` | The whole task list markup: summary bar, hide-completed toggle, add-row, transition-group ordering, per-row pin/wish/title/detail/time/check/copy/delete. Presentational — takes `tasks`/`summary`/`hideCompleted`/`newTitle` as props, emits `edit` per keystroke, `commit` on blur, `update:newTitle` for the add row. |
-| Notes UI | `src/components/tasks/NotesField.vue` | The auto-growing notes textarea (`field-sizing: content`). Controlled: emits `update:modelValue` per keystroke and `commit` on blur, holds no text of its own. |
+| Notes UI | `src/components/tasks/NotesField.vue` | The auto-growing notes textarea (`field-sizing: content`, capped at `40vh`, then it scrolls; Global Note's fixed two-row box keeps its own `60vh` drag limit). Controlled: emits `update:modelValue` per keystroke and `commit` on blur, holds no text of its own. |
 | Badges | `src/components/tasks/TaskCountBadges.vue` | The two absolute-overlay count badges (pinned amber, open white) — shared by `TaskCell.vue` (project row) and `AppHeader.vue` (Global Note button). |
 
 Two data sources plug into the same factory:
@@ -42,6 +42,8 @@ Two data sources plug into the same factory:
   - Within each group, tasks are sorted stably by `created_at` (insertion order) to prevent jumping around.
   - Reordering uses Vue `<transition-group>` and native CSS `transform` transitions to slide rows smoothly.
 - **Pin / Wish keep the task in view**: the toggle re-sorts the row (pinned first); the list then scrolls to it and the field of that row focused within the last 2 s (its title otherwise) takes focus again, so a just-opened task does not vanish from under the user.
+- **Height**: both dialogs carry `.notes-dialog` (`main.css`): the dialog body is a flex column, so notes, add-row and the task list share the height the window leaves (the dialog stays capped at `90vh`), and the list is the scroller. A list of three or more tasks keeps a 120px floor and one or two tasks are never squeezed, so a long notes field in a short window scrolls the dialog body instead of crushing the list, and a short list leaves the dialog as short as its content. The box is anchored at the top edge a `--dialog-max-h` (`90vh`) dialog has, so it only grows downward.
+- **Detail preview**: a collapsed detail shows at most three lines plus a half line that fades out (a `max-height` of 3.5 lines and a mask), so a fourth line is visibly cut and a three-line detail looks untouched. One detail is open at a time (`openDetailId` in `TaskListPanel.vue`): a click on a detail, or a key release inside it, opens it in full and closes the previous one; a click anywhere else in the panel closes it. Opening scrolls the list so the clicked row keeps its place (a detail above it just closed), then just far enough to show the end of the opened row, never past the row's own top. Rows below slide for the 0.3 s row-move transition, so the clicked row can be drawn up to about 5px off for that moment; its layout position holds unless the list is at either end of its scroll range: at the top there is nothing left to scroll back, so closing a detail above moves the row up, and at the end the browser pulls it down. Focus and blur never open or close it (they fire on mousedown, the rows below would move, and the click on a button there would be lost). The detail of a done task, and every detail while the notes file could not be read, is `readonly` rather than `disabled` so it opens the same way and stays selectable; an open done task drops its dimming. A blur caused by pressing a mouse button never changes what is under the pointer: the trim of a typed detail or note (§ Project Notes, Auto-trim) waits for the release, while what was typed is saved at once.
 - **Fast Completion**: Pressing the Enter key while focused on a task's Title input instantly toggles its `done` status.
 - **Hide Completed**: A checkbox in the header allows hiding finished tasks. When toggled, completed items vanish instantly (`display: none` to avoid layout glitches) while the remaining items slide up smoothly.
 - **Badge Indicator**: The Tasks button on the project row displays a badge counting active tasks (todo + wish). The button and badge turn amber if any active task is pinned.
@@ -54,7 +56,7 @@ In addition to individual tasks, a general **Project Notes** card is placed at t
 
 - **Auto-save**: saved while typing, like every other field (§ Saving).
 - **Auto-trim**: Leading and trailing whitespaces and empty newlines are cleaned with `.trim()` on blur, for notes and task details the user typed in since the last blur (titles are not trimmed). A blur on a field nobody typed in writes nothing, so text another writer left with trailing whitespace is not rewritten.
-- **Native Autogrow Height**: Replaced heavy JS keypress height listeners with CSS native **`field-sizing: content;`** on both the project notes and task detail textareas. Textareas resize instantly and smoothly on macOS WebKit (Tauri) without scrollbars or layout shifts.
+- **Native Autogrow Height**: Replaced heavy JS keypress height listeners with CSS native **`field-sizing: content;`** on both the project notes and task detail textareas. Textareas resize instantly and smoothly on macOS WebKit (Tauri) without scrollbars or layout shifts; the notes textarea stops growing at `40vh` (Global Note's fixed box: `60vh`) and scrolls inside itself.
 
 ---
 

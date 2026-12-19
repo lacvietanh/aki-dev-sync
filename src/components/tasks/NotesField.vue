@@ -74,7 +74,8 @@ function handleBlur() {
   outline: none;
   padding: 0;
   resize: none;
-  overflow-y: hidden;
+  overflow-y: auto;
+  max-height: 40vh;
   font-family: inherit;
   width: 100%;
   line-height: 1.5;
