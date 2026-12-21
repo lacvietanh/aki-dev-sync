@@ -1,6 +1,6 @@
 # Business backbone — Aki Dev Sync
 
-> updated 2026-09-19 · v1.30.0
+> updated 2026-12-21 · v1.39.1
 
 Canonical source of truth for who Aki Dev Sync is for, why someone picks it, and how it sustains itself. Per `RULE-docs.md` A3 and `RULE-biz.md` A3, README, feature, and plan docs defer to this file; a market-facing claim that contradicts it is reconciled here or escalated, never silently overridden.
 
@@ -28,8 +28,15 @@ None as a commercial product. Aki Dev Sync is a personal workflow tool released 
 Constraints that resolve tradeoffs; a proposed change that crosses one is reconsidered against this doc first:
 
 - macOS-only. One bundle ships, a `.dmg`. A cross-platform GUI is a non-goal until a build for another platform actually ships.
+- Public source, copyright `© Aki` (`src-tauri/tauri.conf.json`). The repo carries no open-source licence file, so the sites say "public source code" (công khai mã nguồn), not "open source". The owner's word of 2026-12-21: the licence has always been in place, so it is not raised again as an open item.
 - Local is the source of truth; the remote is a disposable AI workspace. Sync never treats the remote as authoritative for git history.
 - Real quota only. The app never runs the agent CLI itself to force a reading (a headless probe was deleted after leaking orphaned sessions); it reads the passive cache.
 - Native rsync and ssh engine, no hosted service. No cloud backend, no account, no service to operate.
 - Extreme-narrow UI. No new row, banner, or label when color, outline, badge, or tooltip can carry the state (CLAUDE.md UI principle).
 - Single-maintainer friendly (`RULE-coding.md` A2). Scope stays at what one person can maintain, without cutting UX.
+
+## Announcement channel
+
+- **Where:** the owner's Telegram group and the public channel `t.me/akidevpublicgate`, both reached by one run of the hook `~/.aki/announce` on the owner's Mac.
+- **Who reads:** Vietnamese readers who follow all of the owner's tools, so posts are in Vietnamese and make sense to someone who has never opened this app. The English records (README, CHANGELOG, GitHub Release) are never pasted.
+- **How:** "announce" or "gửi thông báo" in any wording means the whole procedure in `release.B6` (Sending it): read that rule, `content`, `ux` and `think` first, cover every change a user notices, run `~/.aki/announce --check` before the send, then read the post back at the link the hook prints. Through AkiMCP the send runs as a background task, because `run_cmd` stops at 10 seconds and could cut it between the post and its log line.

@@ -1,6 +1,6 @@
 # Backlog
 
-Snapshot từ `.akidevsync/notes.json` và trạng thái repo ngày 2026-12-20: không còn ghi chú nào mở. Chỉ giữ việc còn mở; việc đã làm nằm trong `docs/plan/done/`, kết quả điều tra nằm trong `docs/research/`. Mã `task-…` nhắc ở đây và trong các doc khác tra tại `docs/plan/done/task-notes-archive-dec20.md`.
+Snapshot từ `.akidevsync/notes.json` và trạng thái repo ngày 2026-12-21: không có ghi chú nào chưa đóng. Chỉ giữ việc còn mở; việc đã làm nằm trong `docs/plan/done/`, kết quả điều tra nằm trong `docs/research/`. Một ghi chú đã đóng vẫn ở lại hộp thoại Tasks khi nó thuộc hai dòng release mới nhất (1.38, 1.39) hoặc còn chờ một việc bên ngoài; hiện có 14. Mã `task-…` nhắc ở đây và trong các doc khác, của 69 ghi chú đã rời danh sách lẫn 14 ghi chú còn lại, tra tại `docs/plan/done/task-notes-archive-dec20.md`.
 
 ## Đã quyết (2026-09-20, /akithink tự chạy)
 
@@ -47,9 +47,10 @@ Không còn mục nào.
 
 - Code sạch `[WRAP]/[YAP]` và `cargo fmt`/`clippy --all-targets` (2026-10-20). `scythe.py --all` còn 9 `[YAP]`, toàn là code trích trong `docs/plan/done/` và `docs/research/`: bản ghi sự kiện, giữ nguyên có chủ ý.
 - `npm run audit:ui` đã xanh (2026-09-29): detector sửa xong, literal lặp thành token, phần còn lại ghi exception có owner + lý do trong `scripts/ui-audit.config.json`. Không còn nợ từ `docs/plan/done/audit-akirule-2026-09-18.md`.
+- **Host ngắt kết nối đúng lúc app mở thì không được cập nhật statusline trong phiên đó** (2026-12-21): lượt kiểm lúc mở app đánh dấu host là đã kiểm trước khi có câu trả lời (`launchChecked`, `ClaudeSettingModal.vue`), nên host không trả lời giữ hook cũ tới lần mở app sau, hoặc tới khi mở hộp thoại statusline. Thấy ở 1.39.1: `akicloud` lên v13, `bien` ngắt vài kết nối SSH cùng lúc đó và còn v12. Hỏi lại host không trả lời là đổi thiết kế "mỗi host một lần mỗi phiên" (`docs/feat/statusline-customizer.md` § Rollout to hosts), nên chờ owner quyết.
 
 ## Ngoài backlog này
 
-- **Remote ingress**: code xong, plan đã vào `docs/plan/done/remote-ingress-rework.md`. Phần còn lại là cấu hình trên máy owner, không phải việc của repo: cài đặt Remote trên Mac này vẫn trỏ `https://lvamac.akitao.com`, một tên cũ không có DNS cũng không có tunnel, nên lúc này chỉ dùng được qua LAN. Hướng đã chốt nằm ở `docs/research/remote-ingress-shared-vs-separate.md`: Dev Sync dùng subdomain và tunnel riêng, không chung với tunnel `mba20` của aki-mcp-sv.
+- **Remote ingress**: code xong, plan đã vào `docs/plan/done/remote-ingress-rework.md`. Phần còn lại là cấu hình trên máy owner, không phải việc của repo: cài đặt Remote trên Mac này vẫn trỏ `https://lvamac.akitao.com`, một tên cũ không có DNS cũng không có tunnel, nên lúc này chỉ dùng được qua LAN. Ngày 2026-12-21 tên đó vẫn không phân giải và vẫn nằm trong cài đặt (`~/.aki/devsync/companion-server.json`, khoá `ingressOrigin`). Hướng đã chốt nằm ở `docs/research/remote-ingress-shared-vs-separate.md`: Dev Sync dùng subdomain và tunnel riêng, không chung với tunnel `mba20` của aki-mcp-sv.
 - **Release**: 1.33.1 ra 2026-10-20, đóng `task-1789578897581` (usage AGY CLI). 1.33.0 ra 2026-10-07, đóng `task-1789604877926` (kéo-thả file từ ngoài làm app mất trang, commit `e37437c`). Chuỗi kiểm tra runtime của ba plan 1–3 đóng 2026-10-07: 1.32.0 chạy hằng ngày trên Mac từ hôm ra mà không lỗi, owner xác nhận; plan và `docs/plan/done/1.32.0-mac-handoff.md` đã vào `done/`, các task note #6 đã done.
-- Ghi chú đã `done: true` không phải backlog. Khi danh sách dài, ghi chúng vào một bản lưu trong `docs/plan/done/` như `task-notes-archive-dec20.md` rồi xoá khỏi Task Notes, không giữ lịch sử ở file này.
+- Ghi chú đã `done: true` không phải backlog. Khi danh sách dài, một ghi chú đã đóng rời hộp thoại Tasks sau khi có một dòng trong `docs/plan/done/task-notes-archive-dec20.md`, trừ khi nó thuộc hai dòng release mới nhất hoặc còn chờ một việc bên ngoài. Ghi chú đủ phức tạp phải có plan hoặc research doc riêng trước khi rời đi. Không giữ lịch sử ở file này.

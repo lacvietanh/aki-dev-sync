@@ -1,8 +1,8 @@
 # Task notes archive: the 83 closed notes of 2026-06-29 to 2026-12-17
 
-Status: done 2026-12-20. Every note below was `done: true` in `.akidevsync/notes.json`, which is gitignored, and was deleted from it on this date so the Tasks dialog shows open work only. This file is what the `task-…` ids cited in `docs/research/` and `docs/plan/` resolve to. The number in an id is the creation time in milliseconds.
+Status: done 2026-12-20. Every note below was `done: true` in `.akidevsync/notes.json`, which is gitignored. 69 of them left that list on this date and 14 remain in the Tasks dialog: a closed note stays while it belongs to the two newest release lines (1.38, 1.39) or still waits on something outside, because that is when a fix gets reopened. Every id still resolves here, the 14 included, and this file is what the `task-…` ids cited in `docs/research/` and `docs/plan/` resolve to. The number in an id is the creation time in milliseconds.
 
-Columns: what the note asked for, the release that answered it, and the doc that holds the detail when there is one. A release with no doc is described in that version's `CHANGELOG.md` section. `next` is the release after 1.39.0.
+Columns: what the note asked for, the release that answered it, and the doc that holds the detail when there is one. A release with no doc is described in that version's `CHANGELOG.md` section.
 
 ## Notes that set a rule
 
@@ -71,7 +71,7 @@ Four notes asked for more than a fix, and their answer is still binding:
 | `task-1796552135421` | Pinning a note just opened keeps it focused and in view | 1.39.0 | `docs/plan/done/akiopen-sweep-dec12.md` |
 | `task-1796685735492` | Save while typing, and show edits made outside the app | 1.39.0 | `docs/research/notes-realtime-save-llm-api.md` |
 | `task-1797073742156` | Vietnamese typing lost its marks in the note fields | no code cause; font fix in 1.39.0 | `docs/research/notes-vietnamese-ime-2.md` |
-| `task-1797511038361` | Notes dialogs use a tall window, long details stay folded | next | `docs/feat/project-task-list.md` |
+| `task-1797511038361` | Notes dialogs use a tall window, long details stay folded | 1.39.1 | `docs/feat/project-task-list.md` |
 
 ## Terminal
 
@@ -120,5 +120,5 @@ Four notes asked for more than a fix, and their answer is still binding:
 | `task-1795372123724` | A window past its reset reads 0% | 1.38.0 | `docs/arch/usage-claudecode.md` |
 | `task-1795434103996` | A bar at 100% stays red | 1.38.0 | `docs/arch/usage-antigravity.md` |
 | `task-1795512715000` | Argon folded into the Gemini pool, no empty strip under the cards | 1.38.0 | `docs/research/ag-argon-merged-into-gemini-pool.md` |
-| `task-1796408044518` | macOS RAM figure that matches a lagging machine | 1.39.0, reworked next | `docs/research/statusline-macos-ram-metric.md`, `docs/plan/done/statusline-macos-ram-activity-monitor.md` |
-| `task-1797485552875` | Orchestrator and Helium model names | next | `docs/research/ag-orchestrator-helium-dec19.md` |
+| `task-1796408044518` | macOS RAM figure that matches a lagging machine | 1.39.0, reworked in 1.39.1 | `docs/research/statusline-macos-ram-metric.md`, `docs/plan/done/statusline-macos-ram-activity-monitor.md` |
+| `task-1797485552875` | Orchestrator and Helium model names | 1.39.1 | `docs/research/ag-orchestrator-helium-dec19.md` |

@@ -1,6 +1,6 @@
 # README first impression: what a first-time visitor needs before they install
 
-Status: amended 2026-12-12
+Status: amended 2026-12-21
 
 ## Start time
 
@@ -99,4 +99,5 @@ Top of README, in order: a one-sentence problem, a two-sentence identity and aud
 - 2026-12-12 · § R5: PULL in mirror mode asks (typed project name) only when at least one local file would be deleted or overwritten while the local copy is the same age or newer, or when that check fails; with nothing at risk it pulls without asking, and a `REPORT.html` unchanged since the last sync is deleted without asking (`useSync.js` `startSync`).
 - 2026-12-12 · § R6: two more install facts belong at the decision point: RUN BETA quits a running copy of the app (`killall`), which closes its in-app terminals, and imports the signing key with `security import -A`, which lets any app on the Mac use it without a prompt. Both are now stated in `About RUN BETA`.
 - 2026-12-12 · § Structure chosen and its critique: `How it works` and `Who is this for?` are removed rather than kept; their lines not already at the top (Mac as git source of truth, heavy builds on a server, code kept on your own server when the work machine is locked down, moving between devices without junk commits) moved into the identity paragraph. The Phone remote bullet is cut: it is a preview outside the job and USP in `docs/biz/backbone.md`, its plain-HTTP LAN pairing caveat does not fit a bullet, and both the overview image and the feature table row (which keeps the caveat) still show it. The safety bullet now states that PULL mirrors by default.
+- 2026-12-21 · § Decision, the "A LICENSE file" proposal (and R7's "no LICENSE file"): closed on the owner's word that the licence has always been in place; how it stands is in `docs/biz/backbone.md` § Product boundaries.
 - 2026-12-12 · README Sort & Filter row: User is the `user` of a `user@host` remote host, else the `User` that `~/.ssh/config` gives the host alias, else the host, ties broken by host (`useProjectView.js` `projectUser`, `docs/feat/project-table.md`).
