@@ -1427,23 +1427,72 @@ mod tests {
         );
     }
 
+    /// The login slot of a `CLAUDE_CONFIG_DIR` value, as the hook derives it: the first 8 hex chars of its sha256.
+    fn login_slot(config_dir: &str) -> String {
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg("printf '%s' \"$1\" | shasum -a 256 | cut -c1-8")
+            .arg("sh")
+            .arg(config_dir)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    }
+
+    /// The tier cached for me@example.com when HOME and `.claude/` (ages in seconds) and `cfg/` each hold a `.claude.json` naming its own tier; `cfg/` counts only with `with_config_dir`.
+    fn cached_plan_tier(name: &str, outer_age: u64, inner_age: u64, with_config_dir: bool) -> String {
+        let account = |tier: &str| {
+            format!(r#"{{"oauthAccount":{{"emailAddress":"me@example.com","organizationRateLimitTier":"{}"}}}}"#, tier)
+        };
+        let (outer, inner, dir) = (account("tier_outer"), account("tier_inner"), account("tier_dir"));
+        let config_dir = test_home(name).join("cfg").display().to_string();
+        let mut env: Vec<(&str, String)> = vec![];
+        let mut auth_rel = ".claude/auth-cache-default.json".to_string();
+        if with_config_dir {
+            auth_rel = format!("cfg/auth-cache-{}.json", login_slot(&config_dir));
+            env.push(("CLAUDE_CONFIG_DIR", config_dir));
+        }
+        let payload = format!(
+            r#"{{"cwd":"/tmp/demo","model":{{"display_name":"Sonnet 5"}},"rate_limits":{{"five_hour":{{"used_percentage":10,"resets_at":{}}}}}}}"#,
+            now_epoch() + 7200
+        );
+        let (_, home) = run_script_aged(
+            name,
+            &gen(&test_config_no_ram()),
+            &payload,
+            &[
+                (".claude.json", outer.as_str()),
+                (".claude/.claude.json", inner.as_str()),
+                ("cfg/.claude.json", dir.as_str()),
+                (auth_rel.as_str(), r#"{"email":"me@example.com"}"#),
+            ],
+            &env,
+            &[(".claude.json", outer_age), (".claude/.claude.json", inner_age)],
+        );
+        let cached = std::fs::read_to_string(home.join(".claude/rate-limits/me@example.com.json")).unwrap();
+        serde_json::from_str::<serde_json::Value>(&cached).unwrap()["rate_limit_tier"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn cc_reads_the_plan_tier_from_the_home_file_when_it_is_newer() {
+        assert_eq!(cached_plan_tier("cc_tier_outer.sh", 0, 3600, false), "tier_outer");
+    }
+
+    #[test]
+    fn cc_reads_the_plan_tier_from_the_dot_claude_file_when_it_is_newer() {
+        assert_eq!(cached_plan_tier("cc_tier_inner.sh", 3600, 0, false), "tier_inner");
+    }
+
+    #[test]
+    fn cc_with_a_config_dir_reads_the_plan_tier_only_from_that_dir() {
+        assert_eq!(cached_plan_tier("cc_tier_dir.sh", 0, 3600, true), "tier_dir");
+    }
+
     #[test]
     fn cc_config_dir_slot_picks_its_own_account() {
         // Two logins share one config dir: CLAUDE_CONFIG_DIR set (hashed slot) vs unset (default slot).
-        let home = test_home("cc_slot.sh");
-        let config_dir = home.join(".claude").display().to_string();
-        let slot = String::from_utf8(
-            std::process::Command::new("sh")
-                .arg("-c")
-                .arg("printf '%s' \"$1\" | shasum -a 256 | cut -c1-8")
-                .arg("sh")
-                .arg(&config_dir)
-                .output()
-                .unwrap()
-                .stdout,
-        )
-        .unwrap();
-        let slot_auth = format!(".claude/auth-cache-{}.json", slot.trim());
+        let config_dir = test_home("cc_slot.sh").join(".claude").display().to_string();
+        let slot_auth = format!(".claude/auth-cache-{}.json", login_slot(&config_dir));
         let mine = quota_file(30, "");
         let theirs = quota_file(45, "");
         let (line, _) = run_script_env(
@@ -2576,7 +2625,7 @@ mod tests {
     fn a_marker_block_edit_bumps_its_version() {
         // (marker, line that ends the block, pinned version, pinned FNV-1a of the block body after the marker line)
         let pins: [(&str, &str, u32, u64); 2] = [
-            (RLCACHE_MARKER, AGQUOTA_MARKER, 12, 0x5c7790bd205166f3),
+            (RLCACHE_MARKER, AGQUOTA_MARKER, 13, 0xdccf70189070f9fa),
             (AGQUOTA_MARKER, r#"_cwd="${JSON_CWD"#, 5, 0xa23803e899fb0f85),
         ];
         for (marker, end, pinned_version, pinned_hash) in pins {

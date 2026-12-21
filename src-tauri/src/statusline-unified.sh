@@ -28,7 +28,7 @@ esac
 # Characters an account address may keep in a per-account file name; every other character becomes "_". The usage probe finds the files by this same rule.
 ACCOUNT_FILE_UNSAFE='[^A-Za-z0-9@._+-]'
 
-# aki-rlcache v12 - one quota cache per account, CC only. Expiry/account/staleness gates are a DESIGN LOCK: docs/feat/statusline-customizer.md § Quota cache.
+# aki-rlcache v13 - one quota cache per account, CC only. Expiry/account/staleness gates are a DESIGN LOCK: docs/feat/statusline-customizer.md § Quota cache.
 if [ "$CLI" = "CC" ]; then
   _rl_config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   _rl_now=$(date +%s)
@@ -76,10 +76,12 @@ if [ "$CLI" = "CC" ]; then
       mkdir -p "$_rl_dir" 2>/dev/null
       RLCACHE="$_rl_dir/$_rl_acct_file.json"
   fi
-  # The plan tier is only in .claude.json, which every account in the dir overwrites: trust it only while it names this account, else keep the tier cached before.
+  # The plan tier is only in .claude.json (which one: docs/arch/usage-claudecode.md § 6b), shared by every account: trusted only while it names this account, else the cached tier stays.
   _rl_tier=""
-  if [ -f "$_rl_config_dir/.claude.json" ]; then
-      _rl_tier=$(jq -r --arg a "$_rl_acct" 'if .oauthAccount.emailAddress == $a then (.oauthAccount.organizationRateLimitTier // .oauthAccount.userRateLimitTier // "") else "" end' "$_rl_config_dir/.claude.json" 2>/dev/null)
+  _rl_json="$HOME/.claude.json"
+  if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then _rl_json="$CLAUDE_CONFIG_DIR/.claude.json"; elif [ "$HOME/.claude/.claude.json" -nt "$_rl_json" ]; then _rl_json="$HOME/.claude/.claude.json"; fi
+  if [ -f "$_rl_json" ]; then
+      _rl_tier=$(jq -r --arg a "$_rl_acct" 'if .oauthAccount.emailAddress == $a then (.oauthAccount.organizationRateLimitTier // .oauthAccount.userRateLimitTier // "") else "" end' "$_rl_json" 2>/dev/null)
   fi
   # Drops entries past resets_at (0 = unknown, kept) or unseen in a live payload for 6 h (a plan change stopped sending that tier).
   _rl_prune() {

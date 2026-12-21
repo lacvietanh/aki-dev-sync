@@ -28,7 +28,8 @@
     "test:config": "node --test scripts/tests/config-store.test.mjs",
     "test:git-remote": "node --test scripts/tests/git-remote.test.mjs",
     "test:tasks": "node --test scripts/tests/task-drafts.test.mjs",
-    "test:dmg": "node --test scripts/tests/inject-dmg-file.test.mjs"
+    "test:dmg": "node --test scripts/tests/inject-dmg-file.test.mjs",
+    "test:usage-script": "node --test scripts/tests/claudecode-usage-script.test.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.2.0",

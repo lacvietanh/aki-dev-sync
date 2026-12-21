@@ -26,6 +26,7 @@ const INFO = {
   'test:git-remote': 'test turning a git remote into the web page the Git dialog opens; run after changing that link',
   'test:tasks': 'test how typed notes and task text are kept and saved; run after changing the task list or notes field',
   'test:dmg': 'test writing the icon positions into a DMG; run after changing scripts/inject-dmg-file.js',
+  'test:usage-script': 'test that get-claudecode-usage.sh picks the right .claude.json under dash and bash; run after changing it',
   'gen-icon': 'rebuild every app icon from public/icon.png; run after replacing that image',
 }
 

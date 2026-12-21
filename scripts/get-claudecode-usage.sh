@@ -113,7 +113,8 @@ fi
 
 # ── 5b. Identity/tiers from .claude.json (docs/ref/multiple-account-config-dir.md, §3b/§6b/§6) ─
 # Uses accountUuid for stable cache-ownership match; extracts tiers unexposed by auth status.
-CLAUDE_JSON_PATH="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.claude.json"
+CLAUDE_JSON_PATH="$HOME/.claude.json"
+if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then CLAUDE_JSON_PATH="$CLAUDE_CONFIG_DIR/.claude.json"; elif [ -f "$HOME/.claude/.claude.json" ] && { [ ! -f "$CLAUDE_JSON_PATH" ] || [ "$HOME/.claude/.claude.json" -nt "$CLAUDE_JSON_PATH" ]; }; then CLAUDE_JSON_PATH="$HOME/.claude/.claude.json"; fi
 CURRENT_ACCT=""
 CURRENT_ACCT_UUID=""
 LIVE_ORG_TIER=""
