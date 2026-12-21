@@ -136,21 +136,26 @@ export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle 
   // Whether the shown reading is a cached one (agent offline, or Claude Code past its reset with no new turn) and when it was cached
   const isCached = computed(() => reading.value.isCached);
   const cachedAt = computed(() => reading.value.cachedAt); // Unix seconds
+  // True once the first poll has answered, failed or been skipped; the Claude Code waiting line stays hidden until then, the reading itself already reads as cached.
+  const settled = computed(() => reading.value.settled);
 
   // Multi-account state scoped to this host; account pin selection is owned per-slot.
   const accounts = computed(() => reading.value.accounts);       // dropdown list [{ email, fetchedAt }] sorted newest-first
   const activeEmail = computed(() => reading.value.activeEmail); // email of the primary successful live fetch
   const activeEmails = computed(() => reading.value.activeEmails); // Set of emails of all currently live accounts
   const refreshAccounts = () => { set({ accounts: accountCache.list(host) }); };
-  // Seeded from THIS host's own cache. set is host-only so companion receives mirrored data.
+  let lastFetchedAt = null;     // Unix seconds of the last successful live fetch (seeded from the cache below)
+  // Seeded from THIS host's own cache, last-active account only, so the card has its final height before the first poll answers. set is host-only so companion receives mirrored data.
   if (isHost) {
-    set({ accounts: accountCache.list(host), activeEmail: accountCache.lastActive(host) });
+    const lastActive = accountCache.lastActive(host);
+    const warm = accountCache.load(lastActive, host);
+    set({ accounts: accountCache.list(host), activeEmail: lastActive, ...(warm && { data: warm.data, dataAt: warm.fetchedAt, isCached: true, cachedAt: warm.fetchedAt }) });
+    if (warm) lastFetchedAt = warm.fetchedAt;
   }
 
   let pollTimer = null;
   let pollCount = 0;
   let lastTickAt = Date.now();  // ms of the last checkUsage() that actually ran - watchdog gap-detection (P1)
-  let lastFetchedAt = null;     // Unix seconds of the last successful live fetch
   let provisioned = false;
   let provisionFailCount = 0;       // bound provision retries (a down host must not retry forever)
   const MAX_PROVISION_RETRIES = 3;
@@ -201,7 +206,7 @@ export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle 
     if (!watching) return;
     if (!enabled.value) {
       // Monitoring off - leave any last-known data in place instead of wiping it.
-      set({ loading: false });
+      set({ loading: false, settled: true });
       return;
     }
     if (inFlightEpoch) {
@@ -337,7 +342,7 @@ export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle 
       // Reset loading and in-flight state only if this probe remains the active epoch.
       if (inFlightEpoch === myEpoch) {
         inFlightEpoch = 0;
-        set({ loading: false });
+        set({ loading: false, settled: true });
         ulog('check done', { hasData: data.value !== null, hasError: !!error.value }, 'debug');
         if (pendingRecheck) {
           pendingRecheck = false;
@@ -502,6 +507,7 @@ export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle 
     dataAt,
     isCached,
     cachedAt,
+    settled,
     refresh: checkUsage,
     // Accounts seen on this machine, for the slot's account dropdown to render and choose from.
     accounts,

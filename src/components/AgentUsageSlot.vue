@@ -52,6 +52,7 @@
       :error="monitor.error"
       :dataAt="slotAccountInfo.dataAt"
       :isCached="slotAccountInfo.isCached"
+      :settled="monitor.settled"
       :cachedAt="slotAccountInfo.cachedAt"
       :showEmail="showEmail"
       :sourceOff="!monitor.enabled"
@@ -60,7 +61,6 @@
       :viewing-email="slotViewingEmail"
       :active-email="monitor.activeEmail"
       :active-emails="monitor.activeEmails"
-      :popup-position="popupPosition"
       @retry="monitor.refresh"
       @select-account="handleSelectAccount"
       @toggle-email="toggleEmail"
@@ -75,7 +75,6 @@ import { useSsh } from '../composables/useSsh';
 import { getMonitor, releaseMonitor } from '../composables/usageMonitorRegistry';
 import { accountCacheFor } from '../composables/usageAccountCache';
 import { slotTarget, setSlotTarget } from '../store/usageSlotStore';
-import { tierCount, slotIndexOf, SLOTS_PER_ROW } from '../store/usageTierStore';
 
 // A slot is a view onto a UsageMonitor entity resolved via usageMonitorRegistry.
 const props = defineProps({
@@ -143,14 +142,6 @@ function toggleEmail() {
   showEmail.value = !showEmail.value;
   localStorage.setItem(showEmailKey, String(showEmail.value));
 }
-// Popup orientation derived from slot grid index (top/bottom, left/right).
-const popupPosition = computed(() => {
-  const idx = Math.max(slotIndexOf(props.slotId), 0);
-  const col = idx % SLOTS_PER_ROW === 0 ? 'l' : 'r';
-  const row = Math.floor(idx / SLOTS_PER_ROW);
-  const vert = row < tierCount.value / 2 ? 't' : 'b';
-  return `popup-pos-${vert}${col}`;
-});
 // Per-slot, per-agent viewing account persisted to localStorage (AG keeps its pre-multi-agent key).
 const viewingKeyOf = {
   antigravity: `aki-usage-slot-${props.slotId}-viewing-account`,
@@ -178,24 +169,26 @@ const slotAccountInfo = computed(() => {
   const src = monitor.value;
   const liveInfo = { data: src.data, isCached: src.isCached, cachedAt: src.cachedAt, dataAt: src.dataAt };
   const key = slotViewingEmail.value;
-  if (!src.data || !key) return liveInfo;
+  if (!key) return liveInfo;
 
-  // Pin match against (email, sourceType) entity handle.
-  const emailPart = key.includes(':') ? key.slice(0, key.indexOf(':')) : key;
-  const typePart = key.includes(':') ? key.slice(key.indexOf(':') + 1) : null;
-  const isPinned = (a) => !!a && a.email === emailPart && (typePart === null || (a.sourceType || 'ide') === typePart);
+  if (src.data && !src.isCached) {
+    // Pin match against (email, sourceType) entity handle.
+    const emailPart = key.includes(':') ? key.slice(0, key.indexOf(':')) : key;
+    const typePart = key.includes(':') ? key.slice(key.indexOf(':') + 1) : null;
+    const isPinned = (a) => !!a && a.email === emailPart && (typePart === null || (a.sourceType || 'ide') === typePart);
 
-  // Check live match in allAccounts or single src.data.
-  if (Array.isArray(src.data.allAccounts)) {
-    const liveMatches = src.data.allAccounts.filter(isPinned);
-    if (liveMatches.length === 1) {
-      return { data: liveMatches[0], isCached: false, cachedAt: null, dataAt: liveMatches[0].seenAt || src.dataAt };
+    // A cached monitor reading never counts as a live match; the pin then falls through to the cache fallback.
+    if (Array.isArray(src.data.allAccounts)) {
+      const liveMatches = src.data.allAccounts.filter(isPinned);
+      if (liveMatches.length === 1) {
+        return { data: liveMatches[0], isCached: false, cachedAt: null, dataAt: liveMatches[0].seenAt || src.dataAt };
+      }
+    } else if (isPinned(src.data)) {
+      return liveInfo;
     }
-  } else if (isPinned(src.data)) {
-    return { ...liveInfo, isCached: false, cachedAt: null };
   }
 
-  // Offline cache fallback scoped to host.
+  // Cache fallback scoped to host (also before the first poll answers); always a cached reading.
   const acc = accountCacheFor(activeAgentId.value).load(key, target.value.host);
   if (acc) {
     return { data: acc.data, isCached: true, cachedAt: acc.fetchedAt, dataAt: acc.fetchedAt };

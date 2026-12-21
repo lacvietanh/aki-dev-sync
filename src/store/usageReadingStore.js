@@ -14,6 +14,8 @@ export const EMPTY_READING = Object.freeze({
   dataAt: null,
   isCached: false,
   cachedAt: null,
+  // True once the monitor's first poll finished (answered, failed or skipped); the Claude Code waiting line stays hidden until then, the reading itself already reads as cached.
+  settled: false,
   pollHalted: false,
   // Multi-account view of this host (accounts seen, primary live one, all live ones).
   accounts: [],

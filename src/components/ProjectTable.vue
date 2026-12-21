@@ -994,7 +994,6 @@ function formatTimeAgo(timestamp) {
 
 <style scoped>
 .projects-table-container {
-  flex: 1;
   overflow-y: auto;
   width: 100%;
   /* Table layout columns */

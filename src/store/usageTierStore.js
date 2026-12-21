@@ -30,17 +30,6 @@ export function slotIdAt(index) {
   return index < 26 ? String.fromCharCode(65 + index) : `S${index}`;
 }
 
-/** Inverse of `slotIdAt`. Returns -1 for an id this build does not recognise. */
-export function slotIndexOf(slotId) {
-  if (typeof slotId !== 'string' || slotId.length === 0) return -1;
-  if (slotId.startsWith('S')) {
-    const n = parseInt(slotId.slice(1), 10);
-    return isNaN(n) ? -1 : n;
-  }
-  const n = slotId.charCodeAt(0) - 65;
-  return n >= 0 && n < 26 ? n : -1;
-}
-
 /** Slot ids of row `rowIndex` (0-based), left to right. */
 export function rowSlotIds(rowIndex) {
   return Array.from({ length: SLOTS_PER_ROW }, (_, col) => slotIdAt(rowIndex * SLOTS_PER_ROW + col));

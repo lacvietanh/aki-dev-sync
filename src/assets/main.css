@@ -243,9 +243,9 @@ a {
   border-right: 1px solid var(--border-card);
 }
 
-/* ProjectTable fills the remaining vertical space inside dashboard-left (above any LogStack below). */
+/* ProjectTable fills the remaining vertical space inside dashboard-left (above any LogStack below); the 0.15 shrink keeps the table from collapsing while the usage section above (shrink 1) gives up height first. */
 .dashboard-left > .projects-table-container {
-  flex: 1;
+  flex: 1 0.15 110px;
   min-height: 0;
 }
 

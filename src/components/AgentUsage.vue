@@ -35,11 +35,20 @@
           <span
             v-if="data?.email"
             class="ag-account-wrap"
-            role="button"
-            tabindex="0"
-            title="Switch account view"
+            :style="`anchor-name: ${anchorName}`"
+            @pointerenter="onWrapEnter"
+            @pointerleave="onWrapLeave"
           >
-            <span class="agent-account ag-account-trigger">
+            <span
+              class="agent-account ag-account-trigger"
+              role="button"
+              tabindex="0"
+              aria-haspopup="menu"
+              title="Switch account view"
+              @click="openMenu"
+              @keydown.enter.prevent="openMenuFromKey"
+              @keydown.space.prevent="openMenuFromKey"
+            >
               <template v-if="showEmail">
                 {{ truncEmail(data.email) }}
               </template>
@@ -47,7 +56,7 @@
                 <span class="email-prefix">{{ getEmailPrefix(data.email) }}</span><span class="email-blurred-fixed">••••••••</span>
               </template>
             </span>
-            <div class="ag-account-menu" :class="popupPosition" @click.stop>
+            <div ref="menuEl" class="ag-account-menu open-popup is-dropdown" popover :style="`position-anchor: ${anchorName}`">
               <button
                 v-for="acc in accounts"
                 :key="acc.accountKey || acc.email"
@@ -80,7 +89,7 @@
           <button v-if="data?.email" class="btn-eye-inline" @click.stop="$emit('toggle-email')" :title="showEmail ? 'Hide email' : 'Show email'" :aria-label="showEmail ? 'Hide email' : 'Show email'">
             <i class="fa-regular" :class="showEmail ? 'fa-eye' : 'fa-eye-slash'"></i>
           </button>
-          <span v-if="ccOrgName" class="agent-org u-select-text" :class="{ 'email-blurred': !showEmail }">· {{ ccOrgName }}</span>
+          <span v-if="ccOrgName" class="agent-org u-select-text" :class="{ 'email-blurred': !showEmail }" :title="ccOrgName">· {{ ccOrgName }}</span>
         </div>
       </div>
 
@@ -120,12 +129,12 @@
 
       <!-- Off state takes priority over stale cached bars. -->
       <div v-else-if="uiStatus.kind === 'off'" class="usage-empty">
-        <i class="fa-solid" :class="uiStatus.icon"></i><br>
+        <i class="fa-solid" :class="uiStatus.icon"></i>
         <span>{{ uiStatus.text }}</span>
       </div>
 
       <div v-else-if="uiStatus.kind === 'empty'" class="usage-empty">
-        <i class="fa-solid" :class="uiStatus.icon"></i><br>
+        <i class="fa-solid" :class="uiStatus.icon"></i>
         <span>{{ uiStatus.text }}</span>
       </div>
 
@@ -157,7 +166,7 @@
                 <span v-else class="time-label">{{ b.resetLine.label }}</span>
               </div>
             </div>
-            <div v-if="isCached" class="cc-waiting-line">Waiting for next Claude Code session</div>
+            <div v-if="isCached && settled" class="cc-waiting-line">Waiting for next Claude Code session</div>
           </div>
         </template>
 
@@ -233,7 +242,7 @@ export function releaseAgoClock() {
 // @docs docs/arch/usage-claudecode.md
 // @docs docs/arch/usage-antigravity.md
 // @docs docs/plan/done/1.16.1-ag-usage.md
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, ref, watch, onMounted, onUnmounted, useId } from 'vue';
 import { invoke } from '../utils/tauri';
 import { rightDockActive } from '../composables/useRightDockLayout';
 import RefreshRing from './RefreshRing.vue';
@@ -248,6 +257,8 @@ const props = defineProps({
   // Unix seconds the displayed reading was written (null when no mtime reported).
   dataAt: { type: Number, default: null },
   isCached: { type: Boolean, default: false },
+  // The monitor's first poll has finished; the Claude Code waiting line shows only then.
+  settled: { type: Boolean, default: false },
   cachedAt: { type: Number, default: null },
   showEmail: { type: Boolean, default: true },
   sourceOff: { type: Boolean, default: false },
@@ -257,8 +268,7 @@ const props = defineProps({
   accounts: { type: Array, default: () => [] },
   viewingEmail: { default: null },
   activeEmail: { default: null },
-  activeEmails: { type: Object, default: () => new Set() },
-  popupPosition: { type: String, default: 'popup-pos-tl' }
+  activeEmails: { type: Object, default: () => new Set() }
 });
 
 // SSoT for body view priority: error > off > loading > empty > data.
@@ -267,7 +277,7 @@ const uiStatus = computed(() => {
   if (props.sourceOff) {
     return {
       kind: 'off',
-      icon: 'fa-power-off mb-1',
+      icon: 'fa-power-off',
       text: props.locked ? 'Monitor only for native Claude - Proxy mode active' : 'Monitoring off',
     };
   }
@@ -275,7 +285,7 @@ const uiStatus = computed(() => {
   if (!props.data) {
     return {
       kind: 'empty',
-      icon: props.agentId === 'antigravity' ? 'fa-circle-info mb-1' : 'fa-hourglass-empty mb-1',
+      icon: props.agentId === 'antigravity' ? 'fa-circle-info' : 'fa-hourglass-empty',
       text: props.agentId === 'antigravity' ? 'Not connected - sign in to Antigravity (app, IDE or agy) to monitor' : 'No data - waiting for the next Claude Code session',
     };
   }
@@ -295,7 +305,36 @@ function isAccountCurrent(acc) {
 function pickAccount(acc) {
   const key = acc.accountKey || acc.email;
   emit('select-account', key);
+  closeMenu();
 }
+
+// Native popover; hover opens it only while no other popover is open, since opening an auto popover closes the rest.
+const menuEl = ref(null);
+const anchorName = `--acc-${useId()}`;
+const HOVER_CLOSE_GRACE_MS = 200;
+let closeTimer = null;
+const menuIsOpen = () => !!menuEl.value?.matches(':popover-open');
+function openMenu() {
+  clearTimeout(closeTimer);
+  if (menuEl.value && !menuIsOpen()) menuEl.value.showPopover();
+}
+function closeMenu() {
+  clearTimeout(closeTimer);
+  if (menuIsOpen()) menuEl.value.hidePopover();
+}
+function openMenuFromKey() {
+  openMenu();
+  menuEl.value?.querySelector('button')?.focus();
+}
+function onWrapEnter(e) {
+  if (e.pointerType === 'mouse' && !document.querySelector(':popover-open:not(.ag-account-menu)')) openMenu();
+}
+function onWrapLeave(e) {
+  if (e.pointerType !== 'mouse') return;
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(closeMenu, HOVER_CLOSE_GRACE_MS);
+}
+onUnmounted(() => clearTimeout(closeTimer));
 const currentSourceType = computed(() => {
   return props.data?.sourceType || 'ide';
 });
@@ -704,7 +743,6 @@ async function handleIconClick() {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 200px;
   flex: 1;
   box-shadow: none;
 }
@@ -722,12 +760,14 @@ async function handleIconClick() {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 .agent-title-group {
   display: flex;
   align-items: center;
   gap: 2px;
+  min-width: 0;
 }
 
 .agent-icon-wrapper {
@@ -790,9 +830,8 @@ async function handleIconClick() {
   transition: filter 0.2s;
 }
 
-/* Account-switch dropdown (anchored under the email) */
+/* Account-switch menu: the .open-popup.is-dropdown shell (main.css) anchored under the email, with this skin. A row too low for it flips the menu above the email. */
 .ag-account-wrap {
-  position: relative;
   cursor: pointer;
 }
 .ag-account-trigger {
@@ -802,72 +841,20 @@ async function handleIconClick() {
   color: var(--accent-cyan);
 }
 .ag-account-menu {
-  position: absolute;
-  z-index: 50;
+  position-try-fallbacks: --open-popup-left, flip-block, --open-popup-left flip-block;
   min-width: 185px;
   max-width: 280px;
   padding: 4px;
   background: #1a1d23; /* solid - --bg-tertiary is near-transparent and would show through */
-  border: 1px solid var(--border-color);
+  border-color: var(--border-color);
   border-radius: 6px;
   box-shadow: 0 6px 18px var(--shadow-ink);
+}
+/* display only while open: a display on the base rule would show the closed popover. */
+.ag-account-menu:popover-open {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.15s ease, visibility 0.15s ease;
-}
-
-.ag-account-wrap:hover .ag-account-menu {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-/* Smart 4-position pattern classes with transparent bridge to prevent hover loss */
-.ag-account-menu::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 8px;
-}
-.ag-account-menu.popup-pos-tl {
-  top: calc(100% + 2px);
-  bottom: auto;
-  left: 0;
-  right: auto;
-  transform-origin: top left;
-}
-.ag-account-menu.popup-pos-tl::after,
-.ag-account-menu.popup-pos-tr::after {
-  top: -8px;
-}
-.ag-account-menu.popup-pos-tr {
-  top: calc(100% + 2px);
-  bottom: auto;
-  right: 0;
-  left: auto;
-  transform-origin: top right;
-}
-.ag-account-menu.popup-pos-bl {
-  bottom: calc(100% + 2px);
-  top: auto;
-  left: 0;
-  right: auto;
-  transform-origin: bottom left;
-}
-.ag-account-menu.popup-pos-bl::after,
-.ag-account-menu.popup-pos-br::after {
-  bottom: -8px;
-}
-.ag-account-menu.popup-pos-br {
-  bottom: calc(100% + 2px);
-  top: auto;
-  right: 0;
-  left: auto;
-  transform-origin: bottom right;
 }
 
 .ag-account-item {
@@ -970,6 +957,10 @@ async function handleIconClick() {
   color: var(--text-darker);
   font-weight: 400;
   opacity: 0.7;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agent-plan-badge {
@@ -997,6 +988,7 @@ async function handleIconClick() {
 .agent-status-badges {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
 }
 
@@ -1005,6 +997,7 @@ async function handleIconClick() {
   font-size: 9px;
   font-weight: 600;
   color: rgba(251, 146, 60, 0.75);
+  white-space: nowrap;
 }
 
 .btn-ui-action {
@@ -1295,11 +1288,12 @@ async function handleIconClick() {
   text-align: center;
   font-size: 11px;
   color: var(--text-darker);
-  padding: 12px;
+  padding: 6px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   width: 100%;
 }
 
@@ -1483,12 +1477,5 @@ async function handleIconClick() {
 .cc-reset-line .time-abs {
   color: var(--text-muted);
   font-weight: 400;
-}
-
-/* Responsive card shrink in narrow container (<=700px). */
-@container main-view (max-width: 700px) {
-  .agent-usage-card {
-    min-width: 0;
-  }
 }
 </style>
