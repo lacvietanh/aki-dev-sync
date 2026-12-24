@@ -58,7 +58,10 @@ const zIndex = computed(() => {
 })
 
 function handleEsc(e) {
-  if (e.key === 'Escape' && props.show && _isTop(modalId)) emit('close')
+  if (e.key !== 'Escape' || !props.show || !_isTop(modalId)) return
+  // Esc belongs to the topmost layer: a question or a popover over this modal closes first and the modal keeps its draft.
+  if (document.querySelector('.swal2-popup.swal2-modal, .modal-container :popover-open')) return
+  emit('close')
 }
 
 function handleOverlayClick() {
