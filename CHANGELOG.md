@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+## [1.40.0] - 2026-12-25
+
+### Added
+- **Two SSH names for one computer can be used as one**: anyone who reaches a machine by a home-network name and an internet name had two hosts in the app, so switching between them lost the sync baseline, asked `First PUSH` again, emptied the hooks and split the usage readings. Picking the second name for a project now compares the two and, when they share an accepted host key and answer as the same machine, offers `Use as one`. From then on every project on that computer shares sync history, deploy and usage, and each operation connects by the name that answers: a private address first, the internet one otherwise, only after that machine has proved in a strict `ssh` login that it holds the host key of the stored name. The host select pins one route for all of them (`linuxlan only`) or returns to auto, and the project log names the route used. Pairs you already have are listed under the link icon in SSH Config. Linking only adds `~/.aki/devsync/ssh-links.json`: stored host names, hooks, sync records and `~/.ssh` stay as they were, other links are untouched, and separating gives each name its own records back. If one of the names is later pointed at another machine, history stops being shared at once and the app warns that the two no longer share a host key. A name in no link syncs, deploys and reads usage with the same commands as before. Chosen over editing `~/.ssh/config`, which would also change every `ssh` run outside the app (`docs/feat/ssh-links.md`).
+
+### Changed
+- **The window reopens exactly where and as large as you left it**: position, size and full screen are saved on every move or resize, so quitting with `⌘Q` or killing the app keeps them, and a window dragged or resized by hand counts like a preset. It is moved only when no connected screen shows enough of its titlebar to grab, and is then centred on the primary screen at the same size. The `remember` checkbox, which captured the frame when it was ticked or a preset was pressed but never on a manual move or resize, is gone; the first launch after this update opens at the default size (`docs/feat/window-presets.md`).
+- **`Esc` closes the topmost layer only**: with a question or a list open over a dialog, one `Esc` closed both and threw away what was typed in the dialog. The dialog now stays open with its draft until the next `Esc`.
+
+### Fixed
+- **Changing a project's host while it syncs no longer credits the wrong host**: the host, hooks and history were read from the row at each step, so a host picked during the preview or a question left the files on the old host and recorded the success under the new one, whose next PUSH then skipped the `First PUSH` question. An operation now keeps the project as it was when you pressed the button, and the new host starts with its own history and has its PUSH/PULL counts checked when the operation ends (`docs/feat/sync-flow.md`).
+- **`STOP` works before the transfer starts**: pressed while the app was still checking files, it answered `Nothing left to stop` and the push ran anyway. It now ends the operation with `Stopped before anything was sent`; other projects' syncs keep running.
+
 ## [1.39.2] - 2026-12-21
 
 ### Changed
