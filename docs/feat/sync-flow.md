@@ -1,6 +1,6 @@
 # Sync Flow (Push, Pull, Select)
 
-> updated 2026-12-21 · v1.39.1
+> updated 2026-12-24 · v1.40.0
 
 This document covers the core synchronization capabilities of Aki Dev Sync, designed to support the **Lạc Việt Anh Workflow** where the Local machine acts as the Source of Truth and the Remote acts as the AI Engine.
 
@@ -22,7 +22,7 @@ This document covers the core synchronization capabilities of Aki Dev Sync, desi
 **Consequence:** The status checker (`rsync_change_files`) must count **additive transfers only** - files the source has to send to the destination. `deleting …` lines from rsync must be excluded from the count. See `sync.rs → rsync_change_files`.
 
 **Resolved (Tier 2 Baseline Manifest - v1.7.0, relocated per-host in v1.32.0):**
-rsync is stateless. Without extra context it cannot distinguish "remote created file X" from "local deleted file X" (PULL ambiguity), nor "Mac created file Y" from "remote deleted file Y" (PUSH ambiguity). Both issues are now resolved using a local baseline snapshot written to `~/.aki/devsync/state/<project_id>/<host>/baseline.json` after every full sync (`src-tauri/src/sync_state.rs`, sole owner of that directory). The baseline belongs to a **(project, host) pair**, not to the project alone — see §2 Sync Status Checker below for the full reclassification logic and the F2 carry-forward rule.
+rsync is stateless. Without extra context it cannot distinguish "remote created file X" from "local deleted file X" (PULL ambiguity), nor "Mac created file Y" from "remote deleted file Y" (PUSH ambiguity). Both issues are now resolved using a local baseline snapshot written to `~/.aki/devsync/state/<project_id>/<host>/baseline.json` after every full sync (`src-tauri/src/sync_state.rs`, sole owner of that directory). The baseline belongs to a **(project, host) pair**, not to the project alone — see §2 Sync Status Checker below for the full reclassification logic and the F2 carry-forward rule. SSH names linked as one computer read each other's (`docs/feat/ssh-links.md`).
 
 ---
 
@@ -37,7 +37,7 @@ rsync is stateless. Without extra context it cannot distinguish "remote created 
   - **OFF (Default)**: Safe mode. Pushing only adds or overwrites files. It will not delete files on the Remote, even if they were removed locally.
   - **ON**: Strict mirror mode. Pushing passes `--delete` to rsync, permanently deleting any file on the Remote that does not exist Locally.
   - **Safety Guard**: Before any delete-enabled sync runs, the app previews exactly what `--delete` would remove (`get_sync_delete_preview`) **and** what mirror mode would silently overwrite (`get_sync_overwrite_preview`) - mirror drops `-u` (`build_rsync_args`), so it also transfers over any file the destination currently holds a newer/equal copy of, an effect the delete preview alone never catches since it only matches rsync's `deleting ` lines. The overwrite list then gets one capped `rsync -c` (the status poll's content check), so a byte-identical file whose destination copy is merely newer is not listed; files past the cap or in a failed checksum stay listed. If anything is at risk from either preview, a typed-confirmation dialog blocks the sync until the project name is typed exactly, listing deletions and overwrites separately - mirrored to a paired phone (`docs/feat/remote-control.md`), not a Mac-only SweetAlert2. Flow-app artifacts (e.g. `REPORT.html`) unchanged since the last sync, and deletions or overwrites confined to a push-only excluded dir (e.g. `.git/`), auto-approve without asking. Either preview failing (e.g. SSH error) is treated as at-risk-unknown and still requires confirmation. Never put `.env` in `push_excludes` to silence an overwrite warning: the server receives its secrets through PUSH, so an exclude would silently stop a new key from arriving.
-  - **First sync with a host**: both previews are blind to an empty or missing destination (nothing to delete or overwrite there), and the remote host is a one-click table dropdown. So the first real (non-dry) PUSH or PULL between a project and a host it has no recorded successful real transfer for (`state/<id>/<host>/last_sync.json`; dry runs and failed runs are never recorded as history) - mirror or not, SELECT push included - shows one confirm dialog naming the direction and exact `host:path` before anything transfers. Unreadable history counts as none (asks). Why: `docs/research/sync-host-safety.md`.
+  - **First sync with a host**: both previews are blind to an empty or missing destination (nothing to delete or overwrite there), and the remote host is a one-click table dropdown. So the first real (non-dry) PUSH or PULL between a project and a host it has no recorded successful real transfer for (`state/<id>/<host>/last_sync.json`; dry runs and failed runs are never recorded as history) - mirror or not, SELECT push included - shows one confirm dialog naming the direction and exact `host:path` before anything transfers. Unreadable history counts as none (asks). A successful sync under another name of the same linked computer counts as history, as long as the two names still share a host key (`docs/feat/ssh-links.md`). Why: `docs/research/sync-host-safety.md`.
 
 ### PULL (Remote → Local)
 - Retrieves files modified or created by the AI on the Remote back to the Local machine.
@@ -50,6 +50,10 @@ rsync is stateless. Without extra context it cannot distinguish "remote created 
 - Opens a **native macOS file picker** (multi-select, starts in project root) - no dependency on Git status.
 - If any selected file already exists on the remote, a conflict table shows local vs. remote mtime side-by-side before asking to confirm the overwrite.
 - **Why?**: Push a single modified file (e.g., a config fix) without waiting for a full directory scan, and get an explicit warning when the remote version is newer.
+
+### One operation, one project state
+- Every PUSH, PULL and SELECT works on a copy of the project taken when it starts (`startSync`, `openSelectDialog`), so a host, hook or path changed meanwhile, on the Mac or on a phone, applies to the next operation. Files, hooks and history of one operation always belong to the same host; when the row shows another host by then, its counts are left alone and checked again once the operation ends.
+- **STOP** works from the first moment: before the transfer it ends the operation with `Stopped before anything was sent`, during it `cancel_sync` stops the running processes of that project only.
 
 ## 2. Dry Run & Status Indicator
 
@@ -76,7 +80,7 @@ rsync is stateless. Without extra context it cannot distinguish "remote created 
 
   The PUSH-side suppression is especially important for workflows where most coding happens on the remote server - without it, every file deleted on the remote would falsely light the PUSH badge on Mac.
 
-- **Per-host baseline, and what counts as "no baseline" (v1.32.0):** The baseline is read for the *active* `(project, host)` pair only — a baseline written while synced to host A is never applied to host B, and switching the Remote Host dropdown back to A restores A's own baseline untouched. A baseline whose recorded `remote_path` no longer matches the target's current `remote_path` counts as **no baseline** (a status check falls back to raw dry-run counts instead), because the file it was recorded against is someone else's tree once the path has changed.
+- **Per-host baseline, and what counts as "no baseline" (v1.32.0):** The baseline is read for the *active* `(project, host)` pair only — a baseline written while synced to host A is never applied to host B, and switching the Remote Host dropdown back to A restores A's own baseline untouched. The one exception is two SSH names linked as one computer: the newest baseline of either is read while they still share a host key (`docs/feat/ssh-links.md`). A baseline whose recorded `remote_path` no longer matches the target's current `remote_path` counts as **no baseline** (a status check falls back to raw dry-run counts instead), because the file it was recorded against is someone else's tree once the path has changed.
 
 - **F2 — baseline carry-forward on a merge push.** A baseline only records what the sync actually made common between both sides. After a PUSH **without** `--delete` (merge mode), any path present in the previous baseline but now missing locally is carried forward into the new baseline instead of being dropped: the local deletion has not reached the remote yet, so that file is still common (it still exists on the remote). Without this, the next status check would see the file present on the remote and absent from the new baseline and misclassify it as *remote created* → light PULL, when it is really still *local deleted, not yet pushed*. A mirror PUSH (`--delete` ON) needs no carry-forward, since the deletion did propagate; neither does either PULL direction, since a merge PULL restores the file locally and a mirror PULL makes both sides match the remote either way.
 
@@ -133,5 +137,5 @@ After a full successful sync (`dry_run=false`, `specificPaths` empty), the app u
 Code: `src/composables/useSync.js` → `startSync` post-success block.
 
 ## 3. Logs & Hooks
-- **Logs**: Every sync action outputs standard `rsync` logs into the Project Log panel, including the Local and Remote rsync versions. Every real or dry sync, confirmed deploy, deploy-config change and remote-host change is also written to `usage.log` regardless of debug mode (`logger::audit`, `docs/arch/logger.md`) - the record of which host a push actually went to.
+- **Logs**: Every sync action outputs standard `rsync` logs into the Project Log panel, including the Local and Remote rsync versions, and on a linked computer the SSH name the operation used (`>>> ROUTE:`). Every real or dry sync, confirmed deploy, deploy-config change and remote-host change is also written to `usage.log` regardless of debug mode (`logger::audit`, `docs/arch/logger.md`) - the record of which host a push actually went to.
 - **Hooks**: You can configure Pre/Post Push and Pull shell scripts (e.g., restarting a service or running `npm install`). These hooks can execute locally or remotely via SSH based on the `run_hooks_on_remote` flag. **Hooks are sync-only** - preparing or finishing the sync itself on one host (install deps, rebuild after files land). Shipping the project to production is a separate action, DEPLOY (`docs/feat/deploy.md`), never a hook side effect (`docs/plan/done/deploy-action.md`).

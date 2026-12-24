@@ -1,6 +1,6 @@
 # Kiến trúc Logger - `logger.rs`
 
-> updated 2026-09-28 · v1.31.0
+> updated 2026-12-24 · v1.40.0
 
 Module logging dùng chung cho toàn bộ usage-data pipeline. Ghi vào file cố định trên disk; không phụ thuộc thư viện ngoài.
 
@@ -19,7 +19,7 @@ Log file mặc định chỉ chứa lỗi thật, session boundary và audit (sy
 | Level | Ghi file | Ghi stderr | Dùng cho |
 |-------|----------|------------|----------|
 | `error` | luôn | luôn | Lỗi thật: shell chết sớm, parse fail, write fail, SSH fail, data loss risk |
-| `audit` | luôn | luôn | Hành động làm file đi đâu đó: mỗi sync (`[sync]`, ghi trong `run_sync`), deploy đã confirm và đổi cấu hình deploy (`[deploy]`), đổi remote host từ bảng hoặc Settings (`[host]`). Là bản ghi duy nhất để truy lại một lần push đã đi tới host nào |
+| `audit` | luôn | luôn | Hành động làm file đi đâu đó: mỗi sync (`[sync]`, ghi trong `run_sync`), deploy đã confirm và đổi cấu hình deploy (`[deploy]`), đổi remote host từ bảng hoặc Settings (`[host]`), nối, tách, ghim hoặc đổi tên SSH của một máy (`[ssh-link]`), hai tên chung khóa máy chủ mà là hai máy (`[SSH]`). Là bản ghi duy nhất để truy lại một lần push đã đi tới host nào |
 | `info` | debug-only | debug-only | Key lifecycle: start, done, STALE_RESET, force-sync outcome |
 | `debug` | debug-only | debug-only | Per-poll detail, parse internals, shell stderr lines |
 

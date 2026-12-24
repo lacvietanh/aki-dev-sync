@@ -1,6 +1,6 @@
 # Deploy (beside DEV | BUILD)
 
-> updated 2026-09-28 · v1.31.0
+> updated 2026-12-24 · v1.40.0
 
 Deploy ships the project to production. It is its own action, never a side effect of a sync hook - see `docs/plan/done/deploy-action.md` for the design and `docs/research/akidevsync-project-config-scope-2.md` § F3 for why hooks used to hide deploys and fail silently.
 
@@ -8,7 +8,7 @@ Deploy ships the project to production. It is its own action, never a side effec
 
 - `commands.deploy` (`<local_path>/.akidevsync/project.json`) - **what** deploys the project (`npm run deploy`, `./scripts/deploy-restart.sh`). No `cd`, no machine path - the app supplies the working directory. Same shape as `commands.dev`/`commands.build`, edited in the same RUN COMMANDS group of the config dialog. Default when unset and unedited: `npm run deploy` if `package.json` declares a `scripts.
   deploy` entry (`check_project_stack`'s `deploy_cmd`, `src-tauri/src/system.rs`), else empty - the button is disabled with a tooltip rather than guessing a command.
-- `deploy` (`projects.json`, one per project) - **where** it runs (`run_on`: `"local"` | `"remote"`), whether a push offers it (`on_push`), and for a remote deploy its own SSH `host` plus an optional `path` (empty = the project's `remote_path`). The deploy host is never the sync host implicitly: the sync host is a one-click table dropdown, so a remote deploy that followed it could run on whatever box was picked last (`docs/research/sync-host-safety.md`). A sync host switch (`resolveHostSwitch`) never touches `deploy`.
+- `deploy` (`projects.json`, one per project) - **where** it runs (`run_on`: `"local"` | `"remote"`), whether a push offers it (`on_push`), and for a remote deploy its own SSH `host` plus an optional `path` (empty = the project's `remote_path`). The deploy host is never the sync host implicitly: the sync host is a one-click table dropdown, so a remote deploy that followed it could run on whatever box was picked last (`docs/research/sync-host-safety.md`). A sync host switch (`resolveHostSwitch`) never touches `deploy`. When `deploy.host` is one name of a linked computer, the deploy connects by whichever of its names answers, and the confirm dialog shows that name (`docs/feat/ssh-links.md`).
   With `run_on: remote` and no `host`, the DEPLOY button is disabled with that reason (`deployBlockedReason`). Edited in the config dialog's RUN COMMANDS group, right below the DEV/BUILD/DEPLOY command row.
 
 ## Running it
@@ -21,7 +21,7 @@ Unlike DEV/BUILD (long-running, so a confirmed re-run focuses the existing tab),
 
 ## Always asks first
 
-Every deploy - the DEPLOY button or a push-triggered offer - goes through one confirm dialog (`askConfirm`, the same mirrored dialog every other cross-screen decision in this app uses) showing the exact command and `local` / `host:path`. `on_push` only means "after a successful **non-dry** push, show that dialog" (`useSync.js`'s post-push hook, `offerDeployAfterPush`, gated by the pure `shouldOfferDeployAfterPush`) - it never deploys unattended and a dry run never offers it. A local deploy is offered after a push to any host; a remote deploy only after a push to `deploy.host` itself, so a push to a staging box never offers deploying production.
+Every deploy - the DEPLOY button or a push-triggered offer - goes through one confirm dialog (`askConfirm`, the same mirrored dialog every other cross-screen decision in this app uses) showing the exact command and `local` / `host:path`. `on_push` only means "after a successful **non-dry** push, show that dialog" (`useSync.js`'s post-push hook, `offerDeployAfterPush`, gated by the pure `shouldOfferDeployAfterPush`) - it never deploys unattended and a dry run never offers it. A local deploy is offered after a push to any host; a remote deploy only after a push to the computer `deploy.host` names (that name, or another name linked to it), so a push to a staging box never offers deploying production.
 
 Every confirmed deploy, and every change to a project's `deploy` config, is written to `usage.log` (`auditLog`, `docs/arch/logger.md`).
 

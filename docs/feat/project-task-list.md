@@ -1,6 +1,6 @@
 # Task List & Notes — shared engine, two data sources
 
-> updated 2026-12-20 · v1.39.0
+> updated 2026-12-24 · v1.40.0
 
 A lightweight task list and note-taking module, available in two places that now share one engine: **per-project** (the `TASKS` column, right before `GIT`) and **Global Note** (the titlebar sticky-note icon). Same add/pin/wish/done/notes behavior in both — only what backs the data differs.
 
@@ -163,7 +163,7 @@ pub struct GlobalNoteFile {
 - `src/store/projectNotesStore.js` - `projectNotes` (mirrored) + the three id-scoped accessors, the generation counter and `queueProjectNotesIo`; the companion read path.
 - `src/composables/useProjectNotes.js` - hydrate/refresh/`pollProjectNotes`, `isProjectNotesWritable`, `projectNotesFor`, `migrateLegacyProjectNotes`.
 - `src/store/remoteActions.js` - `applyTaskEdit` (the ONE writer) and `requestProjectNotesRefresh`; also `applyProjectConfig` (below).
-- **The four-owner settings/state split (`project.json`, `projects.json`, `state/`, and this file's own `notes.json`) is documented in full in `docs/arch/settings-and-state.md`** — sole-owner modules (`project_config.rs`, `sync_state.rs`), read-through/write-through wiring, the boot-time migration order, and the deprecated-field table. This file only lists the source paths below; read the arch doc for how they fit together.
+- **The one-owner-per-file settings/state split (`project.json`, `projects.json`, `state/`, and this file's own `notes.json`) is documented in full in `docs/arch/settings-and-state.md`** — sole-owner modules (`project_config.rs`, `sync_state.rs`), read-through/write-through wiring, the boot-time migration order, and the deprecated-field table. This file only lists the source paths below; read the arch doc for how they fit together.
 - `src-tauri/src/project_config.rs` (1.32.0) - `<local_path>/.akidevsync/project.json`, sole owner. `read_project_config` / `read_project_config_map` / `write_project_config` / `write_project_configs_if_missing` (the migration seed entry point).
 - `src/store/projectConfigStore.js` - `projectConfigs` (mirrored) + the same id-scoped accessor/generation-counter shape as `projectNotesStore.js`.
 - `src/composables/useProjectConfig.js` - besides the config-dialog/registry logic it already owned, also `hydrateProjectConfig`/`refreshProjectConfig` for `project.json`, `hydrateRemoteFromTargets`/`resolveHostSwitch` for `targets.<host>`, `hydrateLastSyncFromState` for sync outcomes, and `saveProjectsList`'s payload-stripping funnel. The save-permission check itself is `projectConfigPure.js::canSaveProjectConfig` (shared by the writer and the dialog's Save button).

@@ -1,6 +1,6 @@
 # Project Table — column grid
 
-> updated 2026-12-12 · v1.38.0
+> updated 2026-12-24 · v1.40.0
 
 The main window's project list (`src/components/ProjectTable.vue`). This doc owns only the column-grid layout contract, not the individual buttons/badges inside each column — those are covered where they're introduced (e.g. `docs/feat/in-app-terminal.md` for the TERMINAL column).
 
@@ -19,6 +19,10 @@ Seven tracks, in DOM order: project info, TASKS, GIT, SYNC (PUSH/DRY/PULL and th
 - **Narrow** (`≤700px`, `RULE-stack-tauri`-style breakpoint shared app-wide): `minmax(7.5rem, 2fr) 2.1rem 1.9rem auto 2.0rem 4.2rem 1fr`
 
 Two tracks flex, 2:1 as before: **project info** (`minmax(_, 2fr)`) and the last track, **LOG + config** (bare `1fr`, i.e. `minmax(auto, 1fr)`). **SYNC** is `auto`: the width of PUSH/DRY/PULL, so it starts right after GIT at any width. Measured 2026-11-16 at the 436px right-dock cap: name 0-120, TASKS 126-160, GIT 166-197, PUSH/DRY/PULL 203-293, TERMINAL 299-331, OPEN 336-368, refresh 374-406, LOG 411-443, config 449-481. The grid is ~50px wider than the column there, as it was before the reorder, and the part past the edge is still LOG/config. Neither button-cluster track gets an explicit length or `minmax(Nrem, 1fr)` — an explicit length *replaces* the free min-content floor instead of adding to it, and every rem guess tried so far ended up smaller than the PUSH+DRY+PULL+LOG+gear cluster's own icon-only width (~176px at the narrow breakpoint), crushing the buttons into each other. Let the `auto` and bare `1fr` floors stand instead of re-guessing a fixed minimum.
+
+## Host select
+
+A linked computer is one group in a row's host select: its names as the group label, `<last route> (auto)`, then `<name> only` for each name (`auto` alone until the first route is chosen). A choice there applies to every project on that computer, and the select is disabled while a newly picked name is compared with the stored one. A name in no link is a plain option, as before. Behaviour and rules: `docs/feat/ssh-links.md`.
 
 ## Sort and filter
 

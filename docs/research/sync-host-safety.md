@@ -1,5 +1,7 @@
 # Sync host safety — frozen badges, wrong-host pushes, implicit deploy host
 
+Status: amended 2026-12-24
+
 ## Start time
 
 2026-09-28, during the 1.32.0 pre-release work (last released: 1.31.0).
@@ -69,3 +71,7 @@ Owner-approved choices (2026-09-28): runtime data is never pushed; a remote depl
   - Resolving `~` via an extra `ssh host echo ~` round trip: costs a call per poll for what a string transform settles.
 - **Reopen if:** a project needs to deploy to more than one host; `usage.log` truncation evicts audit lines before they are needed (debug sessions write far more); a future rsync expands `~` in `--files-from` paths (the transform stays correct either way).
 - **Cross-references:** `docs/arch/settings-and-state.md` (deploy is no longer a `targets` field); `docs/research/akidevsync-project-config-scope-2.md` § Field placement (its deploy placement is superseded here).
+
+## Amendments
+
+- 2026-12-24 · § Decision R3, R4: "host" there means a computer, not an SSH name, once the user has linked two names. A successful sync under one name counts as history for the other while both still share an accepted host key, and the deploy offer fires when the push went to the computer `deploy.host` names. Unlinked names behave as written above. The decision (the first real transfer to a machine asks, a deploy names its own host) stands. `docs/feat/ssh-links.md`.

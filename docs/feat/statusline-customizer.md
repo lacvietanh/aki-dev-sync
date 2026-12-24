@@ -1,8 +1,8 @@
 # Statusline Customizer
 
-> updated 2026-12-19 · v1.39.0
+> updated 2026-12-24 · v1.40.0
 
-Builds a statusline script from a visual field editor and pushes it - plus the CLI's own settings key - to the local machine and any configured remote host.
+Builds a statusline script from a visual field editor and pushes it - plus the CLI's own settings key - to the local machine and any configured remote host. SSH names linked as one computer are one row, written once through whichever name answers (`docs/feat/ssh-links.md`).
 
 **One physical script serves both CLIs.** It is installed byte-identically at two paths and works out at run time which CLI is running it, from its own invocation path (`$0`):
 

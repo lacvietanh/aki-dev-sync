@@ -1,6 +1,6 @@
 # Remote Control (companion) — feature
 
-> updated 2026-12-12 · v1.38.0
+> updated 2026-12-24 · v1.40.0
 
 Control the Mac app from a phone (or any browser) on the same LAN, over Tailscale, or through a public HTTPS origin the owner runs. The Mac webview stays the single source of truth; the phone is a thin mirror that shows the same state and sends intents back over one WebSocket. Full architecture: `docs/plan/done/remote-control.md`; how a request reaches the Mac at all (edges, the shared 443 mount, the pairing boundary): `docs/arch/remote-ingress.md`.
 
@@ -279,13 +279,14 @@ The single reference to check every control against while editing. Goal (plan §
 | Window presets width/place | `applyViewSafe/ComboSafe` | RPC window API on Mac window | RPC-OK (controls the Mac window) |
 | Pin / Minimize / Close | `togglePin/minimize/closeWin` | RPC window API | RPC-OK (controls the Mac window) |
 | SSH config → Save/Undo/Redo | `saveSshConfig`→`remoteActions.applySshHostsChange` | LOCAL modal/RPC file-write + ACTION (host reconcile) | **FIXED** — host re-reads `sshHosts`/undo-redo flags + migrates affected projects on its reactive state; the missing-host replacement dialog is decided host-side and, since 1.20.0, mirrored to the phone (`askConfirm` `kind: 'select'`) |
+| SSH config → `Same computer…` list | `requestUseAsOne` / `requestSeparateSshNames` (`remoteActions.js`) | ACTION + mirrored question | The host compares the two names, asks through `askConfirm` (three buttons, answerable from either screen) and saves; the phone only lists the pairs (`ssh_candidates`, `docs/feat/ssh-links.md`) |
+| Project row host select | `setRemoteHost(id, value)` (`remoteActions.js`) | ACTION | The host compares and asks before a switch; `sshChecking` is mirrored, so both screens show the select disabled meanwhile. In Project Settings the phone asks on its own screen, because the draft lives there |
 | Refresh-settings modal | `save`→`refreshStore.setRefreshSettings` | LOCAL modal + ACTION (data) | **FIXED** — save routes through an action; host sets `refreshSettings`, re-drives Mac timers, mirrors back |
 | Global note | note save via `noteStore.applyGlobalNoteEdit` | LOCAL modal + ACTION (persist) | **FIXED** — `noteContent` moved into `store/noteStore.js` (mirrors H→C); save is an action that mutates it + writes disk on the host |
 | Changelog / Update / Intro / Profile / Statusline modals | `show*Modal=true` | LOCAL modal-open | LOCAL-OK |
 | Copy remote URL | `copyRemoteUrl` | LOCAL clipboard | LOCAL-OK |
 | Open repo/donate links | `openLink(url)` | RPC `macos_open` | RPC-OK |
 | Install AkiDevRule / SSH color | `installAkiDevRule`/`enableSshTerminalColor` | RPC | RPC-OK |
-| Remember-view toggle | `toggleRememberView` | `useAppWindow` local pref | REVIEW (window pref of the Mac) |
 
 ### Usage (`AgentUsageSection.vue` / `AgentUsageSlot.vue` / `AgentUsage.vue`)
 

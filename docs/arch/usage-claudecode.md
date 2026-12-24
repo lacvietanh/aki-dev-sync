@@ -1,6 +1,6 @@
 # Kiến trúc: theo dõi quota Claude Code
 
-> updated 2026-12-21 · v1.39.1
+> updated 2026-12-24 · v1.40.0
 
 > Mô tả hệ thống **đang chạy**. Vì sao nó thành ra thế này, và những gì đã thử rồi bỏ: `docs/research/claudecode-usage-FINAL.md` - **đọc §5 (nhật ký) trước khi đề xuất thay đổi**.
 
@@ -155,7 +155,7 @@ Tier hiển thị (Pro/Max/20x...): từ v5, thứ tự ưu tiên đảo theo đ
 | `data` | Cache đọc được, mốc reset còn ở tương lai | Một thanh % + mốc reset **cho mỗi bucket** |
 | `cached` | Đã qua mốc reset, chưa có turn CC mới | Số đo cuối + nhãn thời điểm + `Waiting for next Claude Code session` |
 | `empty` | Chưa từng đọc được cache | Dòng trạng thái |
-| `off` | Monitor bị tắt (per-monitor, theo `agentId@host`) | Dòng trạng thái |
+| `off` | Monitor bị tắt (per-monitor, theo `agentId@host`; các tên SSH đã nối thành một máy dùng chung một công tắc, `docs/feat/ssh-links.md`) | Dòng trạng thái |
 
 `get-claudecode-usage.sh` phát hiện `now > resets_at` → trả `|||STALE_RESET|||`. Phía JS **giữ nguyên `data`**, bật `isCached`/`cachedAt` - cùng cơ chế Antigravity dùng. Số cũ đứng lại tới khi có turn CC mới ghi cache.
 
