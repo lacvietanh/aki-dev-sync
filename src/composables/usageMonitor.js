@@ -15,6 +15,8 @@ import { hostInterval } from '../utils/scheduler';
 import { refreshSettings, manualRefreshCount } from '../store/refreshStore';
 import { usageReading, patchUsageReading } from '../store/usageReadingStore';
 import { accountCacheFor } from './usageAccountCache';
+import { routeHost } from './useSshLinks';
+import { LOCAL_HOST } from '../store/usageMonitorStore';
 
 // ─── Logger ──────────────────────────────────────────────────────────────────
 // Logs to frontend console first, then forwards to Rust backend (file + stderr) via fire-and-forget IPC.
@@ -119,6 +121,8 @@ export function subscribeWake(sub) {
  */
 export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle }) {
   const ulog = makeLogger(id);
+  // Resolved per probe; readings and caches stay keyed by `host`, the machine's row name.
+  const route = async () => (host === LOCAL_HOST ? host : routeHost(host));
   logStartupInfo(); // one-time: resolves debug mode, enables console output
   const isAg = agentId === 'antigravity';
   const accountCache = accountCacheFor(agentId);
@@ -184,7 +188,7 @@ export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle 
     provisioned = true;
     ulog('provision start', { host }, 'info');
     try {
-      await invoke('provision_agent_usage', { agentName: agentId, host });
+      await invoke('provision_agent_usage', { agentName: agentId, host: await route() });
       ulog('provision ok', {}, 'info');
       provisionFailCount = 0;
     } catch (e) {
@@ -232,7 +236,7 @@ export function createUsageMonitor({ id, agentId, host, enabled, locked, toggle 
     try {
       const hadData = data.value !== null;
       ulog('invoke get', { host }, 'debug');
-      const result = await invoke('get_agent_usage', { agentName: agentId, host });
+      const result = await invoke('get_agent_usage', { agentName: agentId, host: await route() });
       // Drop results if superseded while in-flight (maintains issue-order consistency).
       if (myEpoch !== epoch) {
         ulog('result discarded - superseded', { issued: myEpoch, current: epoch }, 'debug');

@@ -3,6 +3,8 @@
 // functions `useProjectConfig.js` calls, without dragging Vue reactivity or the Tauri IPC layer into the
 // test runner (same reasoning as `src/services/replayHydration.js`).
 
+import { sameMachine } from './sshLinksPure.js'
+
 /**
  * T2 (docs/plan/done/settings-and-state-layout.md): the one default-exclude list, shared by `createNewProject`
  * (a brand-new project) and the config dialog's own missing-`project.json` prefill (an existing project
@@ -106,13 +108,13 @@ export function deployOnPush(project) {
  * copies of the resolver each dropped the detected-command fallback). `node --test` exercises every other
  * branch (dry run, specific-paths push, on_push off/on, local/remote, detected-only vs no command at all).
  */
-export function shouldOfferDeployAfterPush({ direction, isDryRun, specificPaths, project, deployCmd }) {
+export function shouldOfferDeployAfterPush({ direction, isDryRun, specificPaths, project, deployCmd, links = [] }) {
   if (isDryRun) return false
   if (direction !== 'push') return false
   if ((specificPaths || []).length > 0) return false
   if (deployBlockedReason(project)) return false
   // A push to a staging box must never offer deploying the production one.
-  if (deployRunOn(project) === 'remote' && deployRemoteTarget(project).host !== project.remote_host) return false
+  if (deployRunOn(project) === 'remote' && !sameMachine(links, deployRemoteTarget(project).host, project.remote_host)) return false
   return deployOnPush(project) && !!deployCmd
 }
 

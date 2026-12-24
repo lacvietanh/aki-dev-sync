@@ -960,7 +960,7 @@ fn run_sync_blocking(
         );
         let is_mirror = (is_push && project.delete_on_push) || (!is_push && project.delete_on_pull);
         let previous = baseline_for_target(
-            crate::sync_state::read_baseline(&project.id, &project.remote_host),
+            crate::sync_state::read_shared_baseline(&project.id, &project.remote_host),
             &project.remote_path,
         );
         carry_forward_local_deletions(
@@ -1224,7 +1224,7 @@ fn compute_sync_counts_with_push_files(
     let pull_files = rsync_change_files(project, false)?;
 
     let baseline = baseline_for_target(
-        crate::sync_state::read_baseline(&project.id, &project.remote_host),
+        crate::sync_state::read_shared_baseline(&project.id, &project.remote_host),
         &project.remote_path,
     )
     .map(|b| b.files);
@@ -1682,7 +1682,7 @@ fn compute_sync_status_full(project: &SyncProject) -> Result<SyncStatusResult, S
     }
 
     let baseline_opt = baseline_for_target(
-        crate::sync_state::read_baseline(&project.id, &project.remote_host),
+        crate::sync_state::read_shared_baseline(&project.id, &project.remote_host),
         &project.remote_path,
     );
     let has_baseline = baseline_opt.is_some();
@@ -2168,7 +2168,7 @@ pub async fn explain_sync_status(
             conflict::validate_conflict_rel_path(&c.path)?;
         }
 
-        let last_sync = crate::sync_state::read_last_sync(&project.id, &project.remote_host);
+        let last_sync = crate::sync_state::read_shared_last_sync(&project.id, &project.remote_host);
         let conflicts: Vec<ExplainConflictPayload> = status
             .conflicts
             .iter()

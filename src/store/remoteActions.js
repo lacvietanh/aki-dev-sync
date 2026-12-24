@@ -25,11 +25,14 @@ import { isProjectNotesWritable, refreshProjectNotes } from '../composables/useP
 import { mergeTaskPatch } from '../utils/tasks'
 import { setProjectConfigEntry, getProjectConfigEntry, dropProjectConfigEntry, queueConfigWrite } from './projectConfigStore'
 import { canSaveProjectConfig, replaceProjectById } from '../composables/projectConfigPure'
-import { sshHosts, hasSshUndo, hasSshRedo } from './sshStore'
+import { sshHosts, sshLinks, sshChecking, hasSshUndo, hasSshRedo } from './sshStore'
+import { linkOf, sameMachine, machineLabel, pinRoute, applyLinkOp, parseHostChoice, storedNameFor, hookConflicts } from '../composables/sshLinksPure'
+import { offerSshLink, updateSshLinks, linkTwoNames, keepTwoNamesApart, separateSshName, useAsOneFromList, followSshNames } from '../composables/useSshLinks'
 import { appendGlobalLogLines } from './logStore'
 import { askConfirm } from './dialogStore'
 import { auditLog } from '../utils/auditLog'
-import { startSync, openSelectDialog } from '../composables/useSync'
+import { startSync, openSelectDialog, stopPreparing } from '../composables/useSync'
+import { escHtml } from '../utils/escHtml'
 import { refreshProject, refreshAllProjects } from '../composables/useBackgroundRefresh'
 import { saveProjectsList, loadData, resolveHostSwitch, projectDisplayName } from '../composables/useProjectConfig'
 
@@ -40,13 +43,6 @@ function byId(id) {
 // Appends through logStore funnel (counted against LOG_CAP, uses delta mirror) without importing useLogs.
 function logSsh(message) {
   appendGlobalLogLines([`[${new Date().toLocaleTimeString()}] [SSH] ${message}`])
-}
-
-// Escapes user-authored strings (SSH hosts, project names) for HTML dialog bodies.
-function escHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ))
 }
 
 // Dispatches PUSH/PULL on host where sync guards and mirrored delete confirmations execute.
@@ -69,6 +65,11 @@ function rememberSyncDirection(id, direction) {
 export const requestCancelSync = action('remoteActions.requestCancelSync', async (id) => {
   const project = byId(id)
   if (!project) return
+  // The step still running can take seconds to return, and the abort toast only follows it.
+  if (stopPreparing(id)) {
+    toast({ icon: 'info', title: 'Stopping\u2026' })
+    return
+  }
   try {
     // False indicates transfer finished before click; informs user so state is unambiguous.
     const killed = await invoke('cancel_sync', { projectId: id })
@@ -97,19 +98,58 @@ export const setDryRun = action('remoteActions.setDryRun', (id, value) => {
   saveProjectsList()
 })
 
-// Switches the active host: `remote_path` and `deploy` stay, hooks restore from `targets` (F5); logged, resets counts, bumps the epoch, refreshes.
-export const setRemoteHost = action('remoteActions.setRemoteHost', (id, host) => {
-  const project = byId(id)
-  if (!project || project.remote_host === host) return
+// Hook sets a new link would leave behind, named for the question.
+const conflictsFor = (names) => hookConflicts(projects.value, names).map(({ project, sets }) => ({ title: projectDisplayName(project), sets }))
 
+// Host select of a project row: `value` is a plain SSH name, or `auto <name>` / `only <name>` of a linked computer.
+export const setRemoteHost = action('remoteActions.setRemoteHost', async (id, value) => {
+  const project = byId(id)
+  if (!project || sshChecking.value[id]) return
+  const stored = project.remote_host
+  const { mode, name } = parseHostChoice(value)
+  const link = mode ? linkOf(sshLinks.value.links, name) : null
+  const use = mode === 'only' ? name : ''
+  const host = link ? storedNameFor(link.names, project, { pinned: use }) : name
+  const picked = use || host
+
+  if (stored && !sameMachine(sshLinks.value.links, stored, picked)) {
+    const choice = await offerSshLink({ key: id, state: sshLinks.value, stored, picked, conflictsFor })
+    if (choice === 'cancel') return
+    // Linked: the project keeps its stored name.
+    if (choice === 'link') return linkTwoNames(stored, picked)
+    if (choice === 'apart') await keepTwoNamesApart(stored, picked)
+  }
+
+  if (link && linkOf(sshLinks.value.links, name)?.use !== use) {
+    const label = machineLabel(link.names)
+    const saved = await updateSshLinks((s) => pinRoute(s, name, use), use ? `pin ${use} (${label})` : `unpin ${label}`)
+    if (!saved) return
+    toast({ icon: 'success', title: use ? `All ${label} projects now use ${use} only.` : `All ${label} projects now pick the route automatically.` })
+  }
+
+  const live = byId(id)
+  if (!live || live.remote_host !== stored || host === stored) return
+  switchStoredHost(live, host)
+})
+
+// Switches the stored host: `remote_path` and `deploy` stay, hooks restore from `targets` (F5); logged, resets counts, bumps the epoch, refreshes.
+function switchStoredHost(project, host) {
   const next = resolveHostSwitch(project, host)
   auditLog('host', `${project.id} (${project.local_path}) remote_host ${project.remote_host || '(none)'} -> ${host} [table]`)
   Object.assign(project, { targets: next.targets, remote_host: next.remote_host, hooks: next.hooks })
-  bumpEpoch(id)
-  projectRuntime.value[id] = { ...projectRuntime.value[id], hasPendingPush: null, hasPendingPull: null, syncCheckError: null }
+  bumpEpoch(project.id)
+  projectRuntime.value[project.id] = { ...projectRuntime.value[project.id], hasPendingPush: null, hasPendingPull: null, syncCheckError: null }
   saveProjectsList()
   refreshProject(project)
+}
+
+// `Same computer…` rows of the SSH Config dialog.
+export const requestUseAsOne = action('remoteActions.requestUseAsOne', (a, b) => {
+  if (sshChecking.value.list) return
+  return useAsOneFromList(a, b, { isStored: (name) => projects.value.some((p) => p.remote_host === name), conflictsFor })
 })
+
+export const requestSeparateSshNames = action('remoteActions.requestSeparateSshNames', (name) => separateSshName(name))
 
 // Refreshes single project status (git + remote diff + stack).
 export const requestRefresh = action('remoteActions.requestRefresh', (id) => {
@@ -195,8 +235,10 @@ export const reorderProjects = action('remoteActions.reorderProjects', (orderedI
 })
 
 // Creates or updates a project. project.json is written FIRST; if it is not writable or the write fails, returns `{ ok: false }` having changed nothing.
-export const applyProjectConfig = action('remoteActions.applyProjectConfig', async (plain) => {
-  if (!plain || !plain.id) return { ok: false, reason: 'invalid' }
+export const applyProjectConfig = action('remoteActions.applyProjectConfig', async (draft) => {
+  // `sshLinkOps` are the dialog's answers to the same-computer question: saved with the project, never part of it.
+  const { sshLinkOps = [], ...plain } = draft || {}
+  if (!plain.id) return { ok: false, reason: 'invalid' }
   const index = projects.value.findIndex((p) => p.id === plain.id)
   const isNew = index === -1
 
@@ -313,6 +355,10 @@ export const applyProjectConfig = action('remoteActions.applyProjectConfig', asy
     refreshProjectNotes(plain.id, plain.local_path)
   }
 
+  for (const op of sshLinkOps) {
+    await updateSshLinks((s) => applyLinkOp(s, op), `${op.op === 'link' ? 'link' : 'keep apart'} ${op.a}, ${op.b}`)
+  }
+
   setProjectConfigEntry(plain.id, { status: 'ok', ...writeResult.file, error: '' })
   if (writeResult.kept) {
     toast({ icon: 'info', title: `Kept the existing .akidevsync/project.json already at "${plain.local_path}"` })
@@ -377,6 +423,7 @@ export const applySshHostsChange = action('remoteActions.applySshHostsChange', a
 
   const newHosts = await invoke('get_ssh_hosts')
   sshHosts.value = newHosts
+  await followSshNames(oldHosts, newHosts)
 
   const missingHosts = oldHosts.filter((h) => !newHosts.includes(h))
   const addedHosts = newHosts.filter((h) => !oldHosts.includes(h))

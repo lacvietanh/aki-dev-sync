@@ -114,11 +114,18 @@
                   <span v-if="p.remote_host" class="path-remote" :title="`${p.remote_host}:${p.remote_path}`">
                     <i class="fa-solid text-amber mr-1" :class="copiedPathKey === `remote-${p.id}` ? 'fa-check' : 'fa-cloud'" :title="copiedPathKey === `remote-${p.id}` ? 'Copied' : 'Copy remote path'" @click.stop="copyRemotePath(p)"></i><select
                       class="host-select-mini host-select-mini--wide"
-                      :value="p.remote_host"
-                      @change="setRemoteHost(p.id, $event.target.value)"
+                      :class="{ 'host-select-mini--fit': sshLinks.links.length }"
+                      :value="hostChoiceOf(sshLinks.links, p.remote_host)"
+                      :disabled="!!sshChecking[p.id]"
+                      @change="onHostChange(p, $event)"
                       @click.stop
-                      :title="p.remote_host">
-                      <option v-for="h in hostOptionsFor(p)" :key="h" :value="h">{{ h }}</option>
+                      :title="hostSelectTitle(p)">
+                      <template v-for="group in hostGroupsFor(p)" :key="group.key">
+                        <optgroup v-if="group.label" :label="group.label">
+                          <option v-for="o in group.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+                        </optgroup>
+                        <option v-else :value="group.options[0].value">{{ group.options[0].label }}</option>
+                      </template>
                     </select><span class="u-select-text">:{{ p.remote_path }}</span>
                   </span>
                 </div>
@@ -454,6 +461,9 @@ import { getProjectConfigEntry } from '../store/projectConfigStore';
 // R-2 write side: these run the real action on the host whether clicked on the Mac or relayed from a phone. They take a project id (not the object) — see src/store/remoteActions.js.
 import { requestSync, requestSelectPush, setDryRun, setRemoteHost, requestRefresh, reorderProjects, requestCancelSync } from '../store/remoteActions';
 import { confirmAndDeploy, resolveDeployCmd } from '../composables/useDeploy';
+import { sshLinks, lastRoutes, sshChecking } from '../store/sshStore';
+import { routeHost } from '../composables/useSshLinks';
+import { linkOf, routeKey, machineLabel, hostGroups, hostChoiceOf, editorName } from '../composables/sshLinksPure';
 import { deployBlockedReason, deployTargetLabel, shouldOfferDeployAfterPush } from '../composables/projectConfigPure';
 import RefreshRing from './RefreshRing.vue';
 import TaskCell from './TaskCell.vue';
@@ -523,10 +533,27 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener('keydown', onFindShortcut));
 
 // Retain currently stored host even if missing from SSH config.
-function hostOptionsFor(p) {
-  return p.remote_host && !sshHosts.value.includes(p.remote_host)
+function hostGroupsFor(p) {
+  const hosts = p.remote_host && !sshHosts.value.includes(p.remote_host)
     ? [p.remote_host, ...sshHosts.value]
     : sshHosts.value;
+  return hostGroups(hosts, sshLinks.value.links, lastRoutes.value);
+}
+
+function hostSelectTitle(p) {
+  if (sshChecking.value[p.id]) return `Checking ${sshChecking.value[p.id]}…`;
+  const link = linkOf(sshLinks.value.links, p.remote_host);
+  if (!link) return p.remote_host;
+  if (link.use) return `Pinned to ${link.use} for all projects on this computer.`;
+  const last = lastRoutes.value[routeKey(link)];
+  return `One computer: ${machineLabel(link.names)}. Auto${last ? `, last used ${last}` : ''}. A choice here applies to all its projects.`;
+}
+
+// The select keeps showing the current choice until the host has really changed it, so Cancel needs no undo.
+function onHostChange(p, event) {
+  const picked = event.target.value;
+  event.target.value = hostChoiceOf(sshLinks.value.links, p.remote_host);
+  setRemoteHost(p.id, picked);
 }
 
 // During active sync, the active direction button becomes the STOP button.
@@ -685,7 +712,7 @@ async function requestExplain(p) {
     };
     // The list only checks a stored pick, so with none agy is not asked; a failed list leaves the pick standing, and a missing agy is reported by explain_sync_status below.
     const listedIds = aiSettings.value.agy_model ? await invoke('list_agy_models').then((models) => models.map((m) => m.id), () => []) : [];
-    const agyCmd = await invoke('explain_sync_status', { project: p, status, model: effectiveAgyModel(listedIds), prompt: effectiveExplainPrompt() });
+    const agyCmd = await invoke('explain_sync_status', { project: { ...p, remote_host: await routeHost(p.remote_host) }, status, model: effectiveAgyModel(listedIds), prompt: effectiveExplainPrompt() });
     explainState.value = { ...explainState.value, [p.id]: { loading: false } };
     document.getElementById(`conflict-popup-${p.id}`)?.hidePopover();
     openExplainTerminal(p, agyCmd);
@@ -858,7 +885,7 @@ function hooksTooltip(p) {
 
 // D badge: lit only when a push to the CURRENT host would actually offer the deploy (same decision the post-push offer uses).
 function deployOffersOnPush(p) {
-  return shouldOfferDeployAfterPush({ direction: 'push', isDryRun: false, specificPaths: [], project: p, deployCmd: resolveDeployCmd(p) });
+  return shouldOfferDeployAfterPush({ direction: 'push', isDryRun: false, specificPaths: [], project: p, deployCmd: resolveDeployCmd(p), links: sshLinks.value.links });
 }
 
 function deployOnPushTooltip(p) {
@@ -868,7 +895,7 @@ function deployOnPushTooltip(p) {
 // Cache remote resolved paths across repeated opens.
 const resolvedPathCache = new Map();
 
-async function resolveRemoteFullPath(host, path) {
+async function resolveRemoteFullPath(host, path, via) {
   const needsResolve = path.startsWith('~/') || path === '~' || path.includes('$HOME');
   if (!needsResolve) {
     return path.startsWith('/') ? path : `/${path}`;
@@ -878,7 +905,7 @@ async function resolveRemoteFullPath(host, path) {
   if (cached) return cached;
 
   // Resolve full remote path via backend invoke or return cached result.
-  const resolvedPath = await invoke('resolve_remote_path', { host, path });
+  const resolvedPath = await invoke('resolve_remote_path', { host: via ?? await routeHost(host), path });
   const full = resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`;
   resolvedPathCache.set(key, full);
   return full;
@@ -911,7 +938,7 @@ async function openReportHtml(project) {
   try {
     const path = await invoke('resolve_report_html', {
       localPath: project.local_path,
-      remoteHost: project.remote_host || null,
+      remoteHost: project.remote_host ? await routeHost(project.remote_host) : null,
       remotePath: project.remote_path || null,
     });
     await invoke('macos_open', { args: [path] });
@@ -925,7 +952,7 @@ async function openReportHtml(project) {
 
 async function openProjectRemoteTerminal(project) {
   try {
-    const sshCmd = await invoke('build_remote_ssh_command', { host: project.remote_host, path: project.remote_path });
+    const sshCmd = await invoke('build_remote_ssh_command', { host: await routeHost(project.remote_host), path: project.remote_path });
     openProjectRemoteTerminalTab(project, sshCmd);
   } catch (e) {
     console.error(e);
@@ -942,12 +969,15 @@ const REMOTE_URI_SCHEME = {
 
 async function openIdeRemote(ideName, host, path, projectId) {
   try {
-    const remotePath = await resolveRemoteFullPath(host, path);
+    // A terminal takes the live route; editors remember a workspace by name, so theirs never changes with the network.
+    const via = ideName === 'terminal' ? await routeHost(host) : null;
+    const remotePath = await resolveRemoteFullPath(host, path, via);
+    const name = via ?? editorName(sshLinks.value.links, host);
     const scheme = REMOTE_URI_SCHEME[ideName];
     if (scheme) {
-      await invoke('macos_open', { args: [`${scheme}://vscode-remote/ssh-remote+${host}${remotePath}`] })
+      await invoke('macos_open', { args: [`${scheme}://vscode-remote/ssh-remote+${name}${remotePath}`] })
     } else {
-      await invoke('open_remote_subprocess', { ideName, host, path: remotePath, owner: projectId ?? null })
+      await invoke('open_remote_subprocess', { ideName, host: name, path: remotePath, owner: projectId ?? null })
       if (ideName === 'terminal') scheduleExternalTermRescan();
     }
   } catch (e) {

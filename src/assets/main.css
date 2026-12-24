@@ -1292,6 +1292,8 @@ input:checked+.slider:before {
   --swal2-confirm-button-color: var(--white);
   --swal2-cancel-button-background-color: var(--gray-700);
   --swal2-cancel-button-color: var(--text-light);
+  --swal2-deny-button-background-color: var(--gray-700);
+  --swal2-deny-button-color: var(--text-light);
   --swal2-timer-progress-bar-background: var(--accent-cyan);
   --swal2-toast-background: var(--surface-raise);
   --swal2-toast-border: 1px solid var(--border-card);
@@ -1714,6 +1716,11 @@ body.swal2-toast-shown .swal2-container {
   padding: 1px 0;
   background: transparent;
   border-color: transparent;
+}
+
+/* Sizes to the chosen option, so a long optgroup label does not take the row's width. */
+.host-select-mini--fit {
+  field-sizing: content;
 }
 
 .changelog-modal {

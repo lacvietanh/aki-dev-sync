@@ -6,7 +6,8 @@
 // Stored in a store so slot targets mirror to paired companion devices.
 import { ref } from 'vue'
 import { action } from '../services/action'
-import { selectedSshHost } from './sshStore'
+import { selectedSshHost, sshLinks } from './sshStore'
+import { rowName } from '../composables/sshLinksPure'
 import { allSlotIds } from './usageTierStore'
 
 const STORAGE_KEY = 'aki-usage-slot-targets'
@@ -65,7 +66,7 @@ export function slotTarget(slotId) {
   const t = slotTargets.value[slotId] || defaultTarget(slotId)
   const agent = t.scope === 'remote' ? t.remoteAgent : t.localAgent
   const agentId = agent === 'ag' ? 'antigravity' : 'claudecode'
-  const host = t.scope === 'remote' ? (t.remoteHost || selectedSshHost.value || '') : 'local'
+  const host = t.scope === 'remote' ? rowName(sshLinks.value.links, t.remoteHost || selectedSshHost.value || '') : 'local'
   return { ...t, agentId, host }
 }
 

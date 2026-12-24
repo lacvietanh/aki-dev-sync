@@ -3,7 +3,8 @@
 // Mirrored across companion devices; toggle executes on Mac host and mirrors back.
 import { ref, watch } from 'vue'
 import { action } from '../services/action'
-import { selectedSshHost } from './sshStore'
+import { selectedSshHost, sshLinks } from './sshStore'
+import { namesOfMachine } from '../composables/sshLinksPure'
 
 const STORAGE_KEY = 'aki-usage-monitor-enabled'
 
@@ -74,7 +75,10 @@ if (legacyRemotePending) {
 
 /** True if monitor id is enabled; unconfigured entries default to true (active). */
 export function isMonitorEnabled(id) {
-  const v = monitorEnabled.value[id]
+  const at = id.indexOf('@')
+  // A linked machine's row also honors a switch stored under another of its names.
+  const ids = [id, ...namesOfMachine(sshLinks.value.links, id.slice(at + 1)).map((n) => `${id.slice(0, at)}@${n}`)]
+  const v = ids.map((key) => monitorEnabled.value[key]).find((flag) => flag !== undefined)
   return v === undefined ? true : !!v
 }
 

@@ -9,6 +9,8 @@ import { toast } from '../services/popup'
 import { useTerminalTabs } from './useTerminalTabs'
 import { getDeployCmd, deployRunOn, deployTargetLabel, deployRemoteTarget, deployBlockedReason } from './projectConfigPure'
 import { auditLog } from '../utils/auditLog'
+import { routeHost } from './useSshLinks'
+import { useLogs } from './useLogs'
 
 // Pure predicates live in projectConfigPure.js (the one Tauri/Vue-free module `node --test` imports) - callers import them from there directly.
 
@@ -35,7 +37,20 @@ export async function confirmAndDeploy(project, cmd) {
     toast({ icon: 'error', title: blocked })
     return
   }
-  const target = deployTargetLabel(project)
+  const remote = deployRunOn(project) === 'remote'
+  const { host, path } = deployRemoteTarget(project)
+  let via = host
+  if (remote) {
+    try {
+      via = await routeHost(host)
+    } catch (e) {
+      const reason = String(e).replace('Error: ', '')
+      useLogs().appendGlobalLog('ERROR', `Deploy not started: ${reason}`)
+      toast({ icon: 'error', title: reason })
+      return
+    }
+  }
+  const target = remote ? deployTargetLabel({ ...project, deploy: { ...project.deploy, host: via } }) : 'local'
   const answer = await askConfirm({
     kind: 'confirm',
     title: 'Deploy?',
@@ -47,10 +62,9 @@ export async function confirmAndDeploy(project, cmd) {
   if (!answer?.confirmed) return
   auditLog('deploy', `${project.id} (${project.local_path}) run "${cmd}" on ${target}`)
   const { openRunCommand, openProjectRemoteTerminal } = useTerminalTabs()
-  if (deployRunOn(project) === 'remote') {
+  if (remote) {
     try {
-      const { host, path } = deployRemoteTarget(project)
-      const sshCmd = await invoke('build_remote_deploy_command', { host, path, cmd })
+      const sshCmd = await invoke('build_remote_deploy_command', { host: via, path, cmd })
       openProjectRemoteTerminal(project, sshCmd)
     } catch (e) {
       console.error('[useDeploy] build_remote_deploy_command failed', e)

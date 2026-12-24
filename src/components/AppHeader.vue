@@ -153,13 +153,6 @@
             <div class="icon-dropdown-separator"></div>
             <div class="icon-dropdown-ac-section">
               <span class="ac-title"><i class="fa-solid fa-window-maximize"></i> AppWindow:</span>
-              <label
-                class="remember-view"
-                :class="{ on: rememberView }"
-                title="Remember this window's exact size and position, and restore them next time you open the app.">
-                <input type="checkbox" :checked="rememberView" @change="toggleRememberView" />
-                remember
-              </label>
             </div>
             <!-- Window preset 2x2 grid for Width x Height. -->
             <div class="view-preset-grid">
@@ -375,9 +368,6 @@ const {
   applyViewCombo,
   toggleUltrawide,
   savedView,
-  rememberView,
-  toggleRememberView,
-  restoreView,
   nativeWindow,
 } = useAppWindow();
 const { openSshConfig } = useSsh();
@@ -459,7 +449,6 @@ async function showNewerRelease() {
 
 onMounted(() => {
   restorePin();
-  restoreView().catch((e) => console.error('Failed to restore window view:', e));
   window.addEventListener('keydown', onViewShortcut);
   // Host-only: the launch check also opens the modal once per version; later checks only light the badge.
   onHostBoot(async () => {
@@ -863,7 +852,7 @@ function onViewShortcut(e) {
   color: var(--cyan-200);
 }
 
-/* The AppWindow preset remembered for next launch. */
+/* The preset last pressed in this session. */
 .icon-dropdown-preset-btn.is-active,
 .icon-dropdown-preset-btn.is-active i {
   color: var(--cyan-200);

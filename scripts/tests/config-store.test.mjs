@@ -306,3 +306,14 @@ test('buildProjectListSavePayload: editing one project deploy leaves every other
   assert.equal(JSON.stringify(after[0].targets), JSON.stringify(before[0].targets), 'proj-a targets changed')
   assert.equal(JSON.stringify(after[1]), JSON.stringify(before[1]), 'proj-b (a different project entirely) changed')
 })
+
+test('shouldOfferDeployAfterPush compares machines: a deploy host under another name of the same computer still offers', () => {
+  const links = [{ names: ['home', 'lan'], use: '' }, { names: ['prod', 'prod-vpn'], use: '' }]
+  const offer = (remoteHost, deployHost) => shouldOfferDeployAfterPush({
+    direction: 'push', isDryRun: false, specificPaths: [], deployCmd: 'npm run deploy', links,
+    project: { remote_host: remoteHost, remote_path: '~/app', deploy: { run_on: 'remote', on_push: true, host: deployHost } },
+  })
+  assert.equal(offer('home', 'lan'), true)
+  assert.equal(offer('prod-vpn', 'prod'), true)
+  assert.equal(offer('home', 'prod'), false)
+})

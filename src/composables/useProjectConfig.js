@@ -7,6 +7,7 @@ import { useLogs } from './useLogs'
 import { dropProjectLogs } from '../store/logStore'
 import { refreshAllProjects, refreshProject, startBackgroundRefresh } from './useBackgroundRefresh'
 import { hydrateProjectNotes, migrateLegacyProjectNotes } from './useProjectNotes'
+import { loadSshLinks } from './useSshLinks'
 import {
   setProjectConfigEntry,
   getProjectConfigEntry,
@@ -367,6 +368,8 @@ export async function loadData(sshHosts, showToast = false) {
     appendGlobalLog("LOAD", "Initializing workspace and scanning SSH hosts...")
     sshHosts.value = await invoke("get_ssh_hosts")
     appendGlobalLog("LOAD", `Found ${sshHosts.value.length} SSH hosts.`)
+    // Before any project is shown or checked, so the first status check already routes.
+    await loadSshLinks()
     const loaded = await invoke("load_projects")
     // Restore remote_path/hooks from targets.<remote_host> before anything reads them - Rust no longer persists the top-level copies (projects.rs), so a fresh load has them empty until this runs.
     hydrateRemoteFromTargets(loaded)

@@ -42,6 +42,10 @@ async function showDialog(d) {
   if (d.cancelButtonColor) opts.cancelButtonColor = d.cancelButtonColor
   if (d.confirmButtonText) opts.confirmButtonText = d.confirmButtonText
   if (d.cancelButtonText) opts.cancelButtonText = d.cancelButtonText
+  if (d.denyButtonText) {
+    opts.showDenyButton = true
+    opts.denyButtonText = d.denyButtonText
+  }
   if (d.background) opts.background = d.background
   if (d.color) opts.color = d.color
 
@@ -75,7 +79,7 @@ async function showDialog(d) {
   } else if (d.kind === 'select') {
     resolveDialog(d.id, { confirmed: result.isConfirmed, value: result.value })
   } else {
-    resolveDialog(d.id, { confirmed: result.isConfirmed })
+    resolveDialog(d.id, { confirmed: result.isConfirmed, ...(result.isDenied && { denied: true }) })
   }
 }
 </script>

@@ -22,8 +22,8 @@
       <div class="form-grid mb-1">
         <div class="form-group">
           <label>Remote Host</label>
-          <select :value="editingProject.remote_host" @change="onRemoteHostChange">
-            <option v-for="h in sshHosts" :key="h" :value="h">{{ h }}</option>
+          <select :value="rowName(draftLinks.links, editingProject.remote_host)" :disabled="!!checking" :title="checking ? `Checking ${checking}…` : ''" @change="onRemoteHostChange">
+            <option v-for="row in hostRows" :key="row.name" :value="row.name">{{ row.label }}</option>
           </select>
         </div>
         <!-- Both fields are `required` in the destructive sense: empty makes rsync operate on `/`
@@ -93,9 +93,9 @@
           <template v-if="deployRunOn === 'remote'">
             <div class="form-group">
               <label class="text-cyan-dim">Deploy Host</label>
-              <select v-model="deployHost" :class="{ 'input-invalid': !deployHost }" :title="deployHost ? '' : 'Remote deploy needs its own host - it never uses the sync host'">
+              <select :value="rowName(draftLinks.links, deployHost)" @change="onDeployHostChange" :class="{ 'input-invalid': !deployHost }" :title="deployHost ? '' : 'Remote deploy needs its own host - it never uses the sync host'">
                 <option value="" disabled>Pick a host</option>
-                <option v-for="h in sshHosts" :key="h" :value="h">{{ h }}</option>
+                <option v-for="row in hostRows" :key="row.name" :value="row.name">{{ row.label }}</option>
               </select>
             </div>
             <div class="form-group">
@@ -240,7 +240,10 @@ import { ref, computed, watch } from 'vue'
 import BaseModal from './BaseModal.vue'
 import { useProjects } from '../../composables/useProjects'
 import { useSsh } from '../../composables/useSsh'
-import { projectPathIssue, resolveHostSwitch } from '../../composables/useProjectConfig'
+import { projectPathIssue, projectDisplayName, resolveHostSwitch } from '../../composables/useProjectConfig'
+import { sshLinks, sshChecking } from '../../store/sshStore'
+import { offerSshLink } from '../../composables/useSshLinks'
+import { rowName, machineRows, namesOfMachine, applyLinkOp, storedNameFor, hookConflicts } from '../../composables/sshLinksPure'
 import { canSaveProjectConfig } from '../../composables/projectConfigPure'
 import { getProjectConfigEntry } from '../../store/projectConfigStore'
 import { projects, iconTimestamp, refreshProjectIcons } from '../../store/projectStore'
@@ -274,15 +277,39 @@ async function reloadIcon() {
 const togglePushScripts = ref(false)
 const togglePullScripts = ref(false)
 
-// Same host switch as remoteActions.setRemoteHost (hooks follow the host, `remote_path` stays); edits the draft only, saved on Save.
-function onRemoteHostChange(event) {
-  const newHost = event.target.value
+// The links as this draft would save them: the dialog's answers count here and reach the file on Save only.
+const draftLinks = computed(() => (editingProject.value?.sshLinkOps || []).reduce(applyLinkOp, sshLinks.value))
+const hostRows = computed(() => machineRows(sshHosts.value, draftLinks.value.links))
+const checking = computed(() => sshChecking.value.settings || '')
+
+// Same rules as remoteActions.setRemoteHost (hooks follow the stored name, `remote_path` stays); edits the draft only.
+async function onRemoteHostChange(event) {
   const project = editingProject.value
-  if (!project || project.remote_host === newHost) return
-  const next = resolveHostSwitch(project, newHost)
+  if (!project) return
+  const stored = project.remote_host
+  const picked = event.target.value
+  event.target.value = rowName(draftLinks.value.links, stored)
+  const host = storedNameFor(namesOfMachine(draftLinks.value.links, picked), project)
+  if (host === stored) return
+
+  if (stored) {
+    const conflictsFor = (names) => hookConflicts(projects.value, names).map((c) => ({ title: projectDisplayName(c.project), sets: c.sets }))
+    const choice = await offerSshLink({ key: 'settings', state: draftLinks.value, stored, picked: host, conflictsFor })
+    // The dialog may have been closed or reopened while the question was up.
+    if (choice === 'cancel' || editingProject.value !== project) return
+    if (choice !== 'switch') project.sshLinkOps = [...(project.sshLinkOps || []), { op: choice, a: stored, b: host }]
+    if (choice === 'link') return
+  }
+
+  const next = resolveHostSwitch(project, host)
   project.targets = next.targets
   project.remote_host = next.remote_host
   project.hooks = next.hooks
+}
+
+function onDeployHostChange(event) {
+  const names = namesOfMachine(draftLinks.value.links, event.target.value)
+  deployHost.value = storedNameFor(names, editingProject.value, { current: deployHost.value })
 }
 
 // Same predicate the sync path and saveConfig use, so the button state can never disagree with what the app will actually accept.

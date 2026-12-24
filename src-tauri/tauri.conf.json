@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Aki Dev Sync",
+        "create": false,
         "width": 720,
         "height": 768,
         "minWidth": 440,

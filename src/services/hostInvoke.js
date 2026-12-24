@@ -36,6 +36,10 @@ export const COMPANION_ALLOWED_COMMANDS = new Set([
   'resolve_remote_path',
   'resolve_report_html',
   'build_remote_ssh_command',
+  // SSH links (read-only probes): the phone routes its own remote buttons, lists `Same computer…` and compares for its Project Settings draft.
+  'resolve_route',
+  'ssh_candidates',
+  'compare_ssh_names',
   // Agent usage slots — the phone runs its own slots (usageSlotStore targets are per-screen).
   'get_agent_usage',
   'provision_agent_usage',

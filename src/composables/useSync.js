@@ -1,6 +1,6 @@
 import { invoke } from '../utils/tauri'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { projectRuntime } from '../store/projectStore'
+import { projects, projectRuntime } from '../store/projectStore'
 import { toast } from '../services/popup'
 import { syncCheckEnabled } from '../store/syncCheckStore'
 import { askConfirm } from '../store/dialogStore'
@@ -9,7 +9,11 @@ import { projectPathError, projectDisplayName } from './useProjectConfig'
 import { getProjectConfigEntry } from '../store/projectConfigStore'
 import { fetchGitStatus } from './useGit'
 import { offerDeployAfterPush, resolveDeployCmd } from './useDeploy'
-import { shouldOfferDeployAfterPush } from './projectConfigPure'
+import { shouldOfferDeployAfterPush, deployRunOn, deployRemoteTarget } from './projectConfigPure'
+import { routeLink, routeLogLine, sharesHostKey } from './useSshLinks'
+import { checkProjectSyncStatus } from './useSyncStatus'
+import { escHtml } from '../utils/escHtml'
+import { sshLinks } from '../store/sshStore'
 
 const { appendGlobalLog, appendLog, projectLogs, activeLogProjectId, isLogExpanded } = useLogs()
 
@@ -18,6 +22,19 @@ const FLOW_APP_ARTIFACTS = ['REPORT.html']
 
 // Auto-close timer handle to collapse the log panel after sync completion.
 let logCloseTimer = null
+
+// Project id -> `{ stopped }` while `startSync` has sent nothing yet; there is no transfer process for `cancel_sync` to find.
+const preparing = new Map()
+
+/** `true` when the project's operation was still preparing and is now marked to stop. */
+export function stopPreparing(projectId) {
+  const mark = preparing.get(projectId)
+  if (mark) mark.stopped = true
+  return !!mark
+}
+
+// An operation reads its own copy: the row stays editable (another host, from the Mac or the phone) while it runs.
+const plainCopy = (project) => JSON.parse(JSON.stringify(project))
 
 /**
  * Push-only dirs = dir-entries (`/`-suffixed) present in pull_excludes but absent
@@ -42,7 +59,7 @@ function basename(relPath) {
   return parts[parts.length - 1]
 }
 
-/** N-e: the (project, host) pair's own last sync, never the newest-across-hosts figure `project.last_sync_time` carries (see call site). */
+/** N-e: the (project, computer) pair's own last sync, never the newest-across-computers figure `project.last_sync_time` carries (see call site). */
 async function activeHostLastSyncTime(project) {
   if (!project.remote_host) return 0
   try {
@@ -55,17 +72,17 @@ async function activeHostLastSyncTime(project) {
 }
 
 /** A dry run changes nothing on either side, so it must not overwrite the record of the last real transfer (the in-memory fields still show it until the next Refresh). */
-function persistLastSync(project) {
+function persistLastSync(op, fields) {
   invoke('write_last_sync', {
-    projectId: project.id,
-    host: project.remote_host,
-    action: project.last_sync_action,
-    time: project.last_sync_time,
-    status: project.last_sync_status,
+    projectId: op.id,
+    host: op.remote_host,
+    action: fields.last_sync_action,
+    time: fields.last_sync_time,
+    status: fields.last_sync_status,
   }).catch((e) => console.error('write_last_sync failed:', e))
 }
 
-/** Has a real transfer to this (project, host) pair ever succeeded? A dry run moves nothing and a failed run proves nothing, so neither counts (a dry run of a wrong host must not switch the first-transfer confirm off). `null` = unknown (read failed) - callers treat it as "no". */
+/** Has a real transfer to this (project, computer) pair ever succeeded? A dry run moves nothing and a failed run proves nothing, so neither counts (a dry run of a wrong host must not switch the first-transfer confirm off). `null` = unknown (read failed) - callers treat it as "no". */
 async function hostHasSyncHistory(project) {
   try {
     const entry = await invoke('read_last_sync_for_host', { projectId: project.id, host: project.remote_host })
@@ -76,7 +93,26 @@ async function hostHasSyncHistory(project) {
   }
 }
 
-export async function startSync(project, direction, specificPaths = []) {
+function reportRouteFailure(project, err) {
+  const reason = String(err).replace('Error: ', '')
+  appendLog(project.id, `\n[ERROR] ${reason}`)
+  appendGlobalLog("ERROR", `"${projectDisplayName(project)}": ${reason}`)
+  toast({ icon: 'error', title: reason })
+}
+
+// The link file can outlive the SSH config: a deploy under another name is offered only while the two names still share a host key.
+async function offerDeployOnSameComputer(op, cmd) {
+  const { host } = deployRemoteTarget(op)
+  if (deployRunOn(op) === 'remote' && host !== op.remote_host && !(await sharesHostKey(host, op.remote_host))) {
+    appendLog(op.id, `>>> DEPLOY not offered: ${host} and ${op.remote_host} no longer share a host key`)
+    return
+  }
+  await offerDeployAfterPush(op, cmd)
+}
+
+/** `project` is the live row and only receives what it shows; `selection` is `openSelectDialog`'s copy and route for this same operation. */
+export async function startSync(project, direction, specificPaths = [], selection = null) {
+  const op = selection?.op ?? plainCopy(project)
   if (!syncCheckEnabled.value) {
     toast({ icon: 'warning', title: 'Sync check is off' })
     return
@@ -93,7 +129,7 @@ export async function startSync(project, direction, specificPaths = []) {
   }
 
   // Guard against empty local/remote paths turning rsync into an operation on root.
-  const pathError = projectPathError(project)
+  const pathError = projectPathError(op)
   if (pathError) {
     toast({ icon: 'error', title: pathError })
     return
@@ -101,7 +137,7 @@ export async function startSync(project, direction, specificPaths = []) {
 
   projectRuntime.value[project.id] = { ...projectRuntime.value[project.id], syncing: true }
   // Specific path sync (e.g. SELECT push) bypasses dry-run setting.
-  const isDryRun = specificPaths.length > 0 ? false : !!project.dry_run
+  const isDryRun = specificPaths.length > 0 ? false : !!op.dry_run
 
   // Save previous log state so abortSync can restore it rather than force-closing.
   const prevLogProjectId = activeLogProjectId.value
@@ -113,28 +149,67 @@ export async function startSync(project, direction, specificPaths = []) {
   projectLogs.value[project.id] = []
 
   const isDeleteOp = !isDryRun && specificPaths.length === 0 &&
-    ((direction === 'push' && project.delete_on_push) || (direction === 'pull' && project.delete_on_pull))
+    ((direction === 'push' && op.delete_on_push) || (direction === 'pull' && op.delete_on_pull))
+
+  const mark = { stopped: false }
+  preparing.set(op.id, mark)
+
+  // Looked up by id: a reload replaces the row object while the operation runs.
+  const row = () => projects.value.find((p) => p.id === op.id) ?? project
+  const hostChanged = () => row().remote_host !== op.remote_host
+
+  // A status check started by a host switch during the operation was skipped because the row was syncing.
+  const endSync = () => {
+    projectRuntime.value[project.id] = { ...projectRuntime.value[project.id], syncing: false }
+    if (hostChanged()) checkProjectSyncStatus(row())
+  }
 
   const abortSync = () => {
-    projectRuntime.value[project.id] = { ...projectRuntime.value[project.id], syncing: false }
+    preparing.delete(op.id)
+    endSync()
     activeLogProjectId.value = prevLogProjectId
     isLogExpanded.value = prevLogExpanded
   }
 
-  // First real transfer to this host: name it and ask, since both previews are blind on an empty destination (docs/research/sync-host-safety.md).
-  if (!isDryRun && !(await hostHasSyncHistory(project))) {
-    const from = direction === 'push' ? 'this Mac' : `${project.remote_host}:${project.remote_path}`
-    const to = direction === 'push' ? `${project.remote_host}:${project.remote_path}` : project.local_path
+  // Checked after every await up to `run_sync`.
+  const stopped = () => {
+    if (!mark.stopped) return false
+    abortSync()
+    toast({ icon: 'info', title: 'Stopped before anything was sent' })
+    return true
+  }
+
+  // One route for the whole operation: `routed` goes to every transfer call, records stay under the stored name.
+  let route
+  try {
+    route = selection ? selection.route : await routeLink(op.remote_host)
+  } catch (err) {
+    if (stopped()) return
+    reportRouteFailure(op, err)
+    preparing.delete(op.id)
+    endSync()
+    return
+  }
+  if (stopped()) return
+  const routed = { ...op, remote_host: route?.via ?? op.remote_host }
+
+  // First real transfer to this computer: name it and ask, since both previews are blind on an empty destination (docs/research/sync-host-safety.md).
+  const synced = isDryRun || await hostHasSyncHistory(op)
+  if (stopped()) return
+  if (!synced) {
+    const from = direction === 'push' ? 'this Mac' : `${routed.remote_host}:${routed.remote_path}`
+    const to = direction === 'push' ? `${routed.remote_host}:${routed.remote_path}` : op.local_path
     const answer = await askConfirm({
       kind: 'confirm',
-      title: `First ${direction.toUpperCase()} to ${project.remote_host}?`,
-      html: `"${escHtml(projectDisplayName(project))}" has never synced with <b>${escHtml(project.remote_host)}</b>.<br>` +
+      title: `First ${direction.toUpperCase()} to ${routed.remote_host}?`,
+      html: `"${escHtml(projectDisplayName(op))}" has never synced with <b>${escHtml(routed.remote_host)}</b>.<br>` +
         `<b>${direction.toUpperCase()}</b> ${escHtml(from)} → <b class="u-select-text">${escHtml(to)}</b>` +
-        ((direction === 'push' ? project.delete_on_push : project.delete_on_pull) && specificPaths.length === 0 ? '<br>Mirror mode: destination files absent from the source will be deleted.' : ''),
+        ((direction === 'push' ? op.delete_on_push : op.delete_on_pull) && specificPaths.length === 0 ? '<br>Mirror mode: destination files absent from the source will be deleted.' : ''),
       icon: 'warning',
-      confirmButtonText: `${direction.toUpperCase()} to ${project.remote_host}`,
+      confirmButtonText: `${direction.toUpperCase()} to ${routed.remote_host}`,
       cancelButtonText: 'Cancel',
     })
+    if (stopped()) return
     if (!answer?.confirmed) {
       abortSync()
       return
@@ -147,16 +222,18 @@ export async function startSync(project, direction, specificPaths = []) {
     let overwriteList = []
     let previewFailed = false
     try {
-      deleteList = await invoke('get_sync_delete_preview', { project, direction })
+      deleteList = await invoke('get_sync_delete_preview', { project: routed, direction })
     } catch (e) {
       previewFailed = true
     }
+    if (stopped()) return
     try {
       // Mirror mode drops `-u`, so it also overwrites newer-or-equal destination files, which the `--delete` preview never sees.
-      overwriteList = await invoke('get_sync_overwrite_preview', { project, direction })
+      overwriteList = await invoke('get_sync_overwrite_preview', { project: routed, direction })
     } catch (e) {
       previewFailed = true
     }
+    if (stopped()) return
 
     // When either preview fails, fall through to require confirmation since at-risk files are unknown.
 
@@ -167,9 +244,9 @@ export async function startSync(project, direction, specificPaths = []) {
         let staleArtifacts = []
         try {
           const info = await invoke('get_file_conflict_info', {
-            localPath: project.local_path,
-            remoteHost: project.remote_host,
-            remotePath: project.remote_path,
+            localPath: op.local_path,
+            remoteHost: routed.remote_host,
+            remotePath: op.remote_path,
             relPaths: artifactEntries,
           })
           const destMtime = (rel) => {
@@ -177,12 +254,13 @@ export async function startSync(project, direction, specificPaths = []) {
             if (!entry) return Infinity // couldn't verify - treat as fresh, ask
             return direction === 'push' ? entry.remote_mtime : entry.local_mtime
           }
-          // The active host's own last sync: `project.last_sync_time` is the newest across hosts and must not suppress this host's confirmation.
-          const lastSync = await activeHostLastSyncTime(project)
+          // The active computer's own last sync: `op.last_sync_time` is the newest across computers and must not suppress this one's confirmation.
+          const lastSync = await activeHostLastSyncTime(op)
           staleArtifacts = artifactEntries.filter(f => destMtime(f) <= lastSync)
         } catch (err) {
           console.error('Flow-app artifact mtime check failed, asking to be safe:', err)
         }
+        if (stopped()) return
         if (staleArtifacts.length > 0) {
           appendLog(project.id, `>>> Auto-approved ${staleArtifacts.length} deletion(s) of flow-app artifact(s) unchanged since last sync (${FLOW_APP_ARTIFACTS.join(', ')})`)
         }
@@ -193,7 +271,7 @@ export async function startSync(project, direction, specificPaths = []) {
 
     if ((deleteList.length > 0 || overwriteList.length > 0) && direction === 'push') {
       // Push-only paths (e.g. .git/) auto-approve deletions and overwrites: local stays authoritative there, as PULL's exclude already assumes.
-      const pushOnly = pushOnlyDirs(project)
+      const pushOnly = pushOnlyDirs(op)
       const autoApprovedDeletes = deleteList.filter(f => matchesDirExclude(f, pushOnly))
       const autoApprovedOverwrites = overwriteList.filter(f => matchesDirExclude(f, pushOnly))
       deleteList = deleteList.filter(f => !matchesDirExclude(f, pushOnly))
@@ -205,9 +283,9 @@ export async function startSync(project, direction, specificPaths = []) {
     }
 
     if (previewFailed || deleteList.length > 0 || overwriteList.length > 0) {
-      const dest = direction === 'push' ? 'Remote' : 'Local'
+      const dest = direction !== 'push' ? 'Local' : route ? `Remote (${escHtml(route.via)})` : 'Remote'
       // Escape names for the dialog HTML; use the display name, since an empty registry `.name` would let an empty typed answer pass.
-      const confirmName = projectDisplayName(project)
+      const confirmName = projectDisplayName(op)
       const renderList = (list) => list.map(f => `  ${escHtml(f)}`).join('\n')
       const listBlock = (list) =>
         `<pre style="text-align:left;font-size:11px;line-height:1.5;background:#0a0f16;padding:10px;border-radius:6px;max-height:240px;overflow-y:auto;margin:10px 0;white-space:pre;word-break:break-all;border:1px solid #1f2937;color:#e5e7eb;">${renderList(list)}</pre>`
@@ -240,6 +318,7 @@ export async function startSync(project, direction, specificPaths = []) {
         requireText: confirmName,
         mismatchText: `Type "${confirmName}" exactly to confirm`,
       })
+      if (stopped()) return
       // Authoritative host validation of confirmation response.
       const typedOk = !!answer && answer.confirmed && answer.typed === confirmName
       if (!typedOk) {
@@ -255,6 +334,7 @@ export async function startSync(project, direction, specificPaths = []) {
   else if (specificPaths.length > 0) actionName = "PUSH SPECIAL"
 
   appendLog(project.id, `>>> START SYNC [${actionName}] - ${projectDisplayName(project)}`)
+  if (route) appendLog(project.id, routeLogLine(route))
   if (specificPaths.length > 0) {
     appendLog(project.id, `>>> TARGET: Partial Sync on ${specificPaths.length} specific item(s)`)
   }
@@ -262,36 +342,48 @@ export async function startSync(project, direction, specificPaths = []) {
   const dryText = isDryRun ? " (Dry Run)" : ""
   appendGlobalLog("SYNC", `Started ${actionName} for "${projectDisplayName(project)}"${dryText}`)
 
+  preparing.delete(op.id)
+  // Only what the row shows goes to the live project; the record is stored under the name the operation started with.
+  const record = (status) => {
+    const fields = {
+      last_sync_action: actionName + (isDryRun ? " (Dry)" : ""),
+      last_sync_time: Math.floor(Date.now() / 1000),
+      last_sync_host: op.remote_host,
+      last_sync_status: status,
+    }
+    Object.assign(project, fields)
+    if (!isDryRun) persistLastSync(op, fields)
+  }
+
   try {
     await invoke("run_sync", {
-      project,
+      project: routed,
       direction,
       dryRun: isDryRun,
       specificPaths,
     })
     // Persisted to `state/<id>/<host>/last_sync.json` (B2); the in-memory copy is UI feedback only and the save funnel strips it.
-    project.last_sync_action = actionName + (isDryRun ? " (Dry)" : "")
-    project.last_sync_time = Math.floor(Date.now() / 1000)
-    project.last_sync_host = project.remote_host
-    project.last_sync_status = "success"
-    if (!isDryRun) persistLastSync(project)
+    record("success")
     fetchGitStatus(project.id)
 
     if (!isDryRun && specificPaths.length === 0) {
       if (direction === 'push') {
-        const isMirror = project.delete_on_push
-        projectRuntime.value[project.id] = {
-          ...projectRuntime.value[project.id],
-          hasPendingPush: false, pushCount: 0,
-          ...(isMirror ? { hasPendingPull: false, pullCount: 0 } : {}),
+        const isMirror = op.delete_on_push
+        // Pending counts describe the row's current host: a push to another one says nothing about them.
+        if (!hostChanged()) {
+          projectRuntime.value[project.id] = {
+            ...projectRuntime.value[project.id],
+            hasPendingPush: false, pushCount: 0,
+            ...(isMirror ? { hasPendingPull: false, pullCount: 0 } : {}),
+          }
         }
         // A real push success is the one moment `on_push` offers deploy; the command is resolved once and shared by the decision and the offer.
-        const deployCmd = resolveDeployCmd(project)
-        if (shouldOfferDeployAfterPush({ direction, isDryRun, specificPaths, project, deployCmd })) {
-          offerDeployAfterPush(project, deployCmd).catch((e) => console.error('[useDeploy] offerDeployAfterPush failed', e))
+        const deployCmd = resolveDeployCmd(op)
+        if (shouldOfferDeployAfterPush({ direction, isDryRun, specificPaths, project: op, deployCmd, links: sshLinks.value.links })) {
+          offerDeployOnSameComputer(op, deployCmd).catch((e) => console.error('[useDeploy] offerDeployAfterPush failed', e))
         }
-      } else if (direction === 'pull') {
-        const isMirror = project.delete_on_pull
+      } else if (direction === 'pull' && !hostChanged()) {
+        const isMirror = op.delete_on_pull
         projectRuntime.value[project.id] = {
           ...projectRuntime.value[project.id],
           hasPendingPull: false, pullCount: 0,
@@ -317,14 +409,10 @@ export async function startSync(project, direction, specificPaths = []) {
     // Keep log panel open on error so user can inspect failure output.
     appendLog(project.id, `\n[ERROR] Sync failed: ${err}`)
     appendGlobalLog("ERROR", `Sync failed for "${projectDisplayName(project)}": ${err}`)
-    project.last_sync_action = actionName + (isDryRun ? " (Dry)" : "")
-    project.last_sync_time = Math.floor(Date.now() / 1000)
-    project.last_sync_host = project.remote_host
-    project.last_sync_status = "error"
-    if (!isDryRun) persistLastSync(project)
+    record("error")
     toast({ icon: 'error', title: 'Sync failed' })
   } finally {
-    projectRuntime.value[project.id] = { ...projectRuntime.value[project.id], syncing: false }
+    endSync()
   }
 }
 
@@ -336,8 +424,9 @@ export async function startSync(project, direction, specificPaths = []) {
  * A companion reaches it through `remoteActions.requestSelectPush`, never by calling this directly.
  */
 export async function openSelectDialog(project) {
+  const op = plainCopy(project)
   // Guard against empty paths before resolving relative paths and opening dialog.
-  const pathError = projectPathError(project)
+  const pathError = projectPathError(op)
   if (pathError) {
     toast({ icon: 'error', title: pathError })
     return
@@ -346,9 +435,9 @@ export async function openSelectDialog(project) {
   let selected
   try {
     selected = await openDialog({
-      title: `Select files to push - ${projectDisplayName(project)}`,
+      title: `Select files to push - ${projectDisplayName(op)}`,
       multiple: true,
-      defaultPath: project.local_path,
+      defaultPath: op.local_path,
     })
   } catch (err) {
     console.error('File dialog error:', err)
@@ -360,7 +449,7 @@ export async function openSelectDialog(project) {
   const selectedArr = Array.isArray(selected) ? selected : [selected]
 
   // Convert absolute paths → relative paths (relative to local_path)
-  const localBase = project.local_path.endsWith('/') ? project.local_path : project.local_path + '/'
+  const localBase = op.local_path.endsWith('/') ? op.local_path : op.local_path + '/'
   const relPaths = []
   const outsideProject = []
   for (const abs of selectedArr) {
@@ -382,12 +471,19 @@ export async function openSelectDialog(project) {
 
   // Check for remote conflicts
   let conflicts = []
-  if (project.remote_host && project.remote_path) {
+  let route = null
+  if (op.remote_host && op.remote_path) {
+    try {
+      route = await routeLink(op.remote_host)
+    } catch (err) {
+      reportRouteFailure(op, err)
+      return
+    }
     try {
       const info = await invoke('get_file_conflict_info', {
-        localPath: project.local_path,
-        remoteHost: project.remote_host,
-        remotePath: project.remote_path,
+        localPath: op.local_path,
+        remoteHost: route?.via ?? op.remote_host,
+        remotePath: op.remote_path,
         relPaths,
       })
       conflicts = info.filter(f => {
@@ -417,7 +513,7 @@ export async function openSelectDialog(project) {
     // Mirrored overwrite confirmation dialog via dialogStore.
     const answer = await askConfirm({
       kind: 'confirm',
-      title: `${conflicts.length} file(s) already exist on the remote`,
+      title: `${conflicts.length} file(s) already exist on ${route ? escHtml(route.via) : 'the remote'}`,
       html:
         `<p style="font-size:12px;margin:0 0 10px">Push will overwrite these files:</p>` +
         `<div style="overflow-x:auto">` +
@@ -436,13 +532,5 @@ export async function openSelectDialog(project) {
     if (!answer || !answer.confirmed) return
   }
 
-  startSync(project, 'push', relPaths)
-}
-
-function escHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+  startSync(project, 'push', relPaths, { op, route })
 }

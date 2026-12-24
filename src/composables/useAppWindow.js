@@ -11,29 +11,14 @@ import {
 import { isHost } from "../services/bridge";
 
 const PIN_STORAGE_KEY = "aki-devsync-pin-all-spaces";
-const VIEW_REMEMBER_KEY = "aki-devsync-remember-view";
-// `-pt` = logical points; an earlier build stored physical px, which read as a different window per display scale.
-const BOUNDS_STORAGE_KEY = "aki-devsync-window-bounds-pt";
-const LEGACY_KEYS = ["aki-devsync-window-view", "aki-devsync-window-bounds"];
+const LEGACY_KEYS = [
+  "aki-devsync-window-view",
+  "aki-devsync-window-bounds",
+  "aki-devsync-remember-view",
+  "aki-devsync-window-bounds-pt",
+];
 
 const isPinned = ref(localStorage.getItem(PIN_STORAGE_KEY) === "true");
-const rememberView = ref(localStorage.getItem(VIEW_REMEMBER_KEY) === "true");
-
-function readSavedBounds() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(BOUNDS_STORAGE_KEY));
-    if (!raw) return null;
-    const { width, height, x, y } = raw;
-    if (![width, height, x, y].every(Number.isFinite)) return null;
-    if (width <= 0 || height <= 0) return null;
-    return { width, height, x, y };
-  } catch {
-    return null;
-  }
-}
-
-// The exact window geometry to restore next launch, all in logical points.
-const savedBounds = ref(readSavedBounds());
 
 // Session-only menu-highlight state, not restored on next launch.
 const savedView = ref({});
@@ -58,9 +43,6 @@ function companionWindow() {
     applyViewCombo: noopAsync,
     toggleUltrawide: noopAsync,
     savedView,
-    rememberView,
-    toggleRememberView: noop,
-    restoreView: noopAsync,
     nativeWindow: false,
   };
 }
@@ -72,20 +54,6 @@ export function useAppWindow() {
   LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
 
   const appWindow = getCurrentWindow();
-
-  // Own scale factor, not a monitor's: outerSize/outerPosition both measure this window.
-  async function captureBounds() {
-    const [scaleFactor, outerSize, outerPos] = await Promise.all([
-      appWindow.scaleFactor(),
-      appWindow.outerSize(),
-      appWindow.outerPosition(),
-    ]);
-    const size = outerSize.toLogical(scaleFactor);
-    const pos = outerPos.toLogical(scaleFactor);
-    const bounds = { width: size.width, height: size.height, x: pos.x, y: pos.y };
-    savedBounds.value = bounds;
-    localStorage.setItem(BOUNDS_STORAGE_KEY, JSON.stringify(bounds));
-  }
 
   function minimize() {
     appWindow.minimize();
@@ -164,11 +132,9 @@ export function useAppWindow() {
     2: { width: "wide", place: "center" },
   };
 
-  /** Applies one preset and, while "remember" is on, snapshots the bounds it produced. */
   async function applyView(axis, name) {
     savedView.value = { ...savedView.value, [axis]: name };
     await VIEWS[axis][name]();
-    if (rememberView.value) await captureBounds();
   }
 
   /** Toggles the width axis between narrow and ultrawide, reading the last-applied preset from `savedView` rather than the window's real (possibly hand-dragged) width. */
@@ -182,51 +148,6 @@ export function useAppWindow() {
     if (!combo) return;
     await applyView("width", combo.width);
     await applyView("place", combo.place);
-  }
-
-  // Turning off doesn't erase saved bounds; turning back on always re-captures fresh.
-  function toggleRememberView() {
-    rememberView.value = !rememberView.value;
-    localStorage.setItem(VIEW_REMEMBER_KEY, String(rememberView.value));
-    if (rememberView.value) captureBounds().catch((e) => console.error("Failed to capture window bounds:", e));
-  }
-
-  /** Re-applies the remembered bounds, clamping both to the target work area so a monitor that is now gone or smaller still lands the window fully on-screen. */
-  async function restoreView() {
-    if (!rememberView.value) return;
-    const bounds = savedBounds.value;
-    // Flag on but nothing stored yet — capture now, or the toggle sits ticked and inert.
-    if (!bounds) {
-      await captureBounds().catch((e) => console.error("Failed to capture window bounds:", e));
-      return;
-    }
-
-    const monitors = await availableMonitors();
-    if (!monitors.length) return;
-    const holdsOrigin = (m) => {
-      const waPos = m.workArea.position.toLogical(m.scaleFactor);
-      const waSize = m.workArea.size.toLogical(m.scaleFactor);
-      return (
-        bounds.x >= waPos.x &&
-        bounds.y >= waPos.y &&
-        bounds.x < waPos.x + waSize.width &&
-        bounds.y < waPos.y + waSize.height
-      );
-    };
-    const target = monitors.find(holdsOrigin) || (await primaryMonitor()) || monitors[0];
-
-    const waPos = target.workArea.position.toLogical(target.scaleFactor);
-    const waSize = target.workArea.size.toLogical(target.scaleFactor);
-    // Clamp to the target work area first — a smaller destination monitor must not leave the far edge off-screen.
-    const width = Math.min(bounds.width, waSize.width);
-    const height = Math.min(bounds.height, waSize.height);
-    const maxX = waPos.x + waSize.width - width;
-    const maxY = waPos.y + waSize.height - height;
-    const x = Math.max(waPos.x, Math.min(bounds.x, maxX));
-    const y = Math.max(waPos.y, Math.min(bounds.y, maxY));
-    // Position before size to avoid a visible resize-then-jump flash at launch.
-    await appWindow.setPosition(new LogicalPosition(x, y));
-    await appWindow.setSize(new LogicalSize(width, height));
   }
 
   /** Moves the window flush against the current monitor's work area, spanning its full height; falls back to the topmost-leftmost monitor if the current one can't be determined. */
@@ -272,9 +193,6 @@ export function useAppWindow() {
     applyViewCombo,
     toggleUltrawide,
     savedView,
-    rememberView,
-    toggleRememberView,
-    restoreView,
     nativeWindow: true,
   };
 }

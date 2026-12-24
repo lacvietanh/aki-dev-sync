@@ -1,10 +1,10 @@
 //! Per-(project, host) sync state: `~/.aki/devsync/state/<project_id>/<host>/{baseline.json,last_sync.json}`.
 //!
 //! THE DECISION THIS FILE IMPLEMENTS (docs/plan/done/settings-and-state-layout.md): sync state belongs to a
-//! (project, host) PAIR, not to a project alone - a baseline written against one host must never be read
-//! back against another (docs/research/akidevsync-project-config-scope-2.md § F1/Evidence). This is the
-//! sole owner of that directory: every function here is scoped to exactly one (id, host), per the
-//! CLAUDE.md multi-entity guard - writing one pair's state must leave every other pair's files untouched.
+//! (project, host) PAIR, not to a project alone - a baseline written against one host is read back against
+//! another only across names of one link that still share a host key (docs/research/akidevsync-project-config-scope-2.md § F1/Evidence). This is the
+//! sole owner of that directory: writes are scoped to exactly one (id, host) (deleting a project removes its whole `state/<id>/`), per the
+//! CLAUDE.md multi-entity guard - writing one pair's state must leave every other pair's files untouched. The two shared reads span the names of one link that still share a host key.
 //!
 //! `baseline.json` also carries the `remote_path` it was recorded against (not just the file map): a
 //! target whose `remote_path` changed since the baseline was written is treated as having NO baseline by
@@ -112,6 +112,39 @@ pub fn read_last_sync(project_id: &str, host: &str) -> Option<LastSync> {
     serde_json::from_str(&content).ok()
 }
 
+/// The newest `baseline.json` among `names`; the file's mtime orders them.
+fn newest_baseline(project_id: &str, names: &[String]) -> Option<Baseline> {
+    names
+        .iter()
+        .filter_map(|name| {
+            let written = std::fs::metadata(baseline_path(project_id, name).ok()?)
+                .and_then(|m| m.modified())
+                .ok()?;
+            Some((written, read_baseline(project_id, name)?))
+        })
+        .max_by_key(|(written, _)| *written)
+        .map(|(_, baseline)| baseline)
+}
+
+/// The newest real successful transfer among `names`, else whatever `host` itself last recorded.
+fn newest_success(project_id: &str, host: &str, names: &[String]) -> Option<LastSync> {
+    names
+        .iter()
+        .filter_map(|name| read_last_sync(project_id, name))
+        .filter(|l| l.status == "success" && !l.action.contains("(Dry)"))
+        .max_by_key(|l| l.time)
+        .or_else(|| read_last_sync(project_id, host))
+}
+
+/// The baseline of `host` or of another name of the same computer (docs/plan/done/ssh-one-machine.md § 4.2).
+pub fn read_shared_baseline(project_id: &str, host: &str) -> Option<Baseline> {
+    newest_baseline(project_id, &crate::ssh_route::history_names(host))
+}
+
+pub fn read_shared_last_sync(project_id: &str, host: &str) -> Option<LastSync> {
+    newest_success(project_id, host, &crate::ssh_route::history_names(host))
+}
+
 pub fn write_last_sync_blocking(
     project_id: &str,
     host: &str,
@@ -144,14 +177,14 @@ pub fn write_last_sync(
     )
 }
 
-/// One (project, host) read for delete-preview auto-approval: a newer sync to another host must never suppress this host's confirmation (N-e, docs/plan/done/settings-and-state-layout.md).
+/// One (project, computer) read for delete-preview auto-approval: a newer sync to another computer must never suppress this one's confirmation (N-e, docs/plan/done/settings-and-state-layout.md).
 #[tauri::command]
 pub async fn read_last_sync_for_host(
     project_id: String,
     host: String,
 ) -> Result<Option<LastSync>, String> {
     crate::system::validate_remote_host(&host)?;
-    tauri::async_runtime::spawn_blocking(move || read_last_sync(&project_id, &host))
+    tauri::async_runtime::spawn_blocking(move || read_shared_last_sync(&project_id, &host))
         .await
         .map_err(|e| format!("read_last_sync_for_host task join error: {}", e))
 }
@@ -554,6 +587,56 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_shared_read_takes_the_newest_good_record_and_leaves_the_other_project_alone() {
+        let _s = Scratch::new("shared-read");
+        let names = ["lan".to_string(), "cloud".to_string()];
+        let entry = |action: &str, time, status: &str| LastSync {
+            action: action.into(),
+            time,
+            status: status.into(),
+        };
+        let baseline = |file: &str| Baseline {
+            remote_path: "~/app".into(),
+            files: HashMap::from([(file.to_string(), 1)]),
+        };
+        for id in ["proj-a", "proj-b"] {
+            write_baseline(id, "cloud", &baseline("old.txt")).unwrap();
+            write_baseline(id, "lan", &baseline("new.txt")).unwrap();
+            let older = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+            std::fs::File::options()
+                .write(true)
+                .open(baseline_path(id, "cloud").unwrap())
+                .unwrap()
+                .set_modified(older)
+                .unwrap();
+        }
+        write_last_sync_blocking("proj-a", "cloud", &entry("PUSH", 10, "success")).unwrap();
+        write_last_sync_blocking("proj-a", "lan", &entry("PUSH", 20, "error")).unwrap();
+        write_last_sync_blocking("proj-b", "cloud", &entry("PULL", 30, "success")).unwrap();
+        let other_project = || {
+            [
+                baseline_path("proj-b", "cloud"),
+                baseline_path("proj-b", "lan"),
+                last_sync_path("proj-b", "cloud"),
+            ]
+            .map(|p| std::fs::read(p.unwrap()).unwrap())
+        };
+        let before = other_project();
+
+        let shared = newest_baseline("proj-a", &names).unwrap();
+        assert!(shared.files.contains_key("new.txt"), "{:?}", shared.files);
+        assert_eq!(newest_success("proj-a", "lan", &names).unwrap().time, 10);
+        write_last_sync_blocking("proj-a", "cloud", &entry("PUSH (Dry)", 40, "success")).unwrap();
+        let own = newest_success("proj-a", "lan", &names).unwrap();
+        assert_eq!(
+            (own.time, own.status.as_str()),
+            (20, "error"),
+            "with no real success the travelled name keeps its own record"
+        );
+        assert_eq!(other_project(), before);
     }
 
     /// Deleting one project's state removes only `state/<id>/`; every other project and host stays byte-identical (>=2 x >=2).

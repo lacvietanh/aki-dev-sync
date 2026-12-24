@@ -16,6 +16,8 @@ mod projects;
 mod pty;
 mod remote_shell;
 mod ssh;
+mod ssh_links;
+mod ssh_route;
 mod statusline;
 mod sync;
 mod sync_state;
@@ -23,6 +25,7 @@ mod system;
 #[cfg(test)]
 mod test_dir;
 mod web_server;
+mod window_state;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -39,6 +42,8 @@ pub fn run() {
             logger::init(app.handle());
             logger::info("MIGRATE", &migration_summary);
             logger::info("MIGRATE", &settings_state_summary);
+            // Before keep_awake, which opts out only the webviews that already exist.
+            window_state::open_main_window(app.handle())?;
             keep_awake::hold(app.handle());
             #[cfg(debug_assertions)]
             {
@@ -101,6 +106,12 @@ pub fn run() {
             ssh::undo_ssh_config,
             ssh::redo_ssh_config,
             ssh::get_ssh_history_status,
+            // one computer, several SSH names (docs/plan/done/ssh-one-machine.md)
+            ssh_links::load_ssh_links,
+            ssh_route::save_ssh_links,
+            ssh_route::ssh_candidates,
+            ssh_route::compare_ssh_names,
+            ssh_route::resolve_route,
             // git
             git::get_git_info,
             git::run_git_command,

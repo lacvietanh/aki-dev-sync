@@ -36,10 +36,10 @@
           :value="target.host"
           @change="setSlotTarget(slotId, { remoteHost: $event.target.value })"
           class="host-select-mini"
-          :title="target.host ? `Remote host this slot is monitoring: ${target.host}` : 'Pick the remote host to monitor'"
+          :title="target.host ? `Remote host this slot is monitoring: ${targetLabel(target.host)}` : 'Pick the remote host to monitor'"
         >
           <option value="" disabled>Select Host</option>
-          <option v-for="h in sshHosts" :key="h" :value="h">{{ h }}</option>
+          <option v-for="row in hostRows" :key="row.name" :value="row.name">{{ row.label }}</option>
         </select>
       </div>
     </div>
@@ -75,6 +75,9 @@ import { useSsh } from '../composables/useSsh';
 import { getMonitor, releaseMonitor } from '../composables/usageMonitorRegistry';
 import { accountCacheFor } from '../composables/usageAccountCache';
 import { slotTarget, setSlotTarget } from '../store/usageSlotStore';
+import { sshLinks } from '../store/sshStore';
+import { machineRows } from '../composables/sshLinksPure';
+import { targetLabel } from '../composables/useSshLinks';
 
 // A slot is a view onto a UsageMonitor entity resolved via usageMonitorRegistry.
 const props = defineProps({
@@ -84,6 +87,7 @@ const props = defineProps({
 const { sshHosts } = useSsh();
 
 const target = computed(() => slotTarget(props.slotId));
+const hostRows = computed(() => machineRows(sshHosts.value, sshLinks.value.links));
 
 // Acquire monitor hold pair for local/remote targets; release on host switch or unmount.
 const monitors = shallowRef(monitorsFor(target.value));

@@ -4,6 +4,12 @@
 // Per-account usage cache, one per agent, scoped per host partition: several accounts take turns on one machine (AG account switch; Claude Code login slots), so readings are cached per (host, email) to inspect one account while another is live.
 // Entity is `(host, email)`: one account = one quota across every surface; AG's sourceType is transport metadata, not identity (avoids duplicate dropdown rows/split budgets).
 // Store shape: { accounts: { "<host>|<email>": { data, fetchedAt, host } }, lastActiveKeyByHost: { "<host>": "<email>" } }
+import { sshLinks } from '../store/sshStore';
+import { namesOfMachine } from './sshLinksPure';
+
+// A linked machine reads what was cached under any of its names; writes go under the row name.
+const namesOf = (host) => namesOfMachine(sshLinks.value.links, host);
+
 const STORAGE_KEYS = {
   antigravity: 'aki-antigravity-usage-cache-v4',
   claudecode: 'aki-claudecode-usage-cache-v1',
@@ -127,21 +133,25 @@ function createAccountCache(agentId) {
     const email = (colon > 0 && !emailOrKey.slice(colon + 1).includes('@'))
       ? emailOrKey.slice(0, colon)
       : emailOrKey;
-    return loadStore().accounts[accountKey(host, email)] || null;
+    const { accounts } = loadStore();
+    const found = namesOf(host).map((n) => accounts[accountKey(n, email)]).filter(Boolean);
+    return found.sort((a, b) => (b.fetchedAt || 0) - (a.fetchedAt || 0))[0] || null;
   }
 
   // Email of the account last live on host, or null.
   function lastActive(host) {
-    return loadStore().lastActiveKeyByHost?.[host] || null;
+    const pointers = loadStore().lastActiveKeyByHost || {};
+    return namesOf(host).map((n) => pointers[n]).find(Boolean) || null;
   }
 
   // Account dropdown entries for ONE host (newest first, 1 row per email since 1 email = 1 quota).
   function list(host) {
     if (!host) return [];
     const items = [];
+    const names = namesOf(host);
     for (const [key, record] of Object.entries(loadStore().accounts)) {
       const parsed = parseKey(key);
-      if (!parsed?.email || parsed.host !== host) continue;
+      if (!parsed?.email || !names.includes(parsed.host)) continue;
       items.push({
         accountKey: parsed.email,
         email: parsed.email,
@@ -149,7 +159,8 @@ function createAccountCache(agentId) {
         fetchedAt: record.fetchedAt,
       });
     }
-    return items.sort((a, b) => (b.fetchedAt || 0) - (a.fetchedAt || 0));
+    items.sort((a, b) => (b.fetchedAt || 0) - (a.fetchedAt || 0));
+    return items.filter((item, i) => items.findIndex((other) => other.email === item.email) === i);
   }
 
   return { persist, load, lastActive, list };

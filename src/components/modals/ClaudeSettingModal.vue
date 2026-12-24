@@ -166,7 +166,7 @@
                 :class="{ active: selectedHosts.includes(h) }"
               >
                 <input type="checkbox" :value="h" v-model="selectedHosts" />
-                {{ h === 'local' ? 'Local' : h }}
+                {{ targetLabel(h) }}
                 <!-- Tag per host CLI: lit = live statusline, hollow amber = CLI present but unwired, absent = not installed. -->
                 <span
                   v-for="t in cliTags(h)"
@@ -182,7 +182,7 @@
             <div v-if="results.length" class="results-list setting-results">
               <div v-for="r in results" :key="r.host" class="result-row" :class="r.ok ? 'ok' : 'err'">
                 <i class="fa-solid" :class="r.ok ? 'fa-check-circle' : 'fa-triangle-exclamation'"></i>
-                <span class="result-host">{{ r.host }}</span>
+                <span class="result-host">{{ targetLabel(r.host) }}</span>
                 <span class="result-msg">{{ r.message }}</span>
               </div>
             </div>
@@ -212,6 +212,7 @@ import { projects } from '../../store/projectStore';
 import { toast } from '../../services/popup';
 import { isHost } from '../../services/bridge';
 import BaseModal from './BaseModal.vue';
+import { targetRows, targetRowsOf, targetLabel, runOnRows } from '../../composables/useSshLinks';
 import { STATUSLINE_COLORS, STATUSLINE_TIERS, swatchTitle } from '../../utils/statuslineColors';
 
 const props = defineProps({ show: { type: Boolean, default: false } });
@@ -552,13 +553,7 @@ const applyTitle = computed(() => {
   return `Write ${what.join(' and ')} on every checked host`;
 });
 
-const hostOptions = computed(() => {
-  const remotes = new Set();
-  for (const p of projects.value) {
-    if (p.remote_host && p.remote_host !== 'local' && p.remote_host !== 'localhost') remotes.add(p.remote_host);
-  }
-  return ['local', ...remotes];
-});
+const hostOptions = computed(() => targetRows(projects.value));
 
 watch(() => props.show, async (val) => {
   if (!val) return;
@@ -567,6 +562,7 @@ watch(() => props.show, async (val) => {
   // No backend default to fetch: defaultLocalConfig() is the standard - see docs/feat/statusline-customizer.md § SSOT: the Vue component.
   Object.assign(cfg, loadCfg());
   resetMasterChecked();
+  selectedHosts.value = targetRowsOf(selectedHosts.value);
   repairCcStatusline(hostOptions.value, needsCcStatusline);
 });
 
@@ -586,7 +582,7 @@ if (isHost && !import.meta.env.DEV) {
 // Auto-repairs Claude Code only - see docs/feat/statusline-customizer.md § Rollout to hosts.
 async function repairCcStatusline(hosts, needsWrite) {
   try {
-    const list = await invoke('check_statusline_status', { hosts });
+    const list = (await runOnRows(hosts, (names) => invoke('check_statusline_status', { hosts: names }))).filter(s => !s.unrouted);
     hostStatus.value = { ...hostStatus.value, ...Object.fromEntries(list.map(s => [s.host, s])) };
 
     const targets = list.filter(needsWrite);
@@ -594,11 +590,11 @@ async function repairCcStatusline(hosts, needsWrite) {
 
     const config = JSON.parse(JSON.stringify(cfg));
     // The probe checks Claude Code only, so the repair must write the same target - rationale: docs/feat/statusline-customizer.md § Rollout to hosts.
-    const autoResults = await invoke('apply_statusline_config', {
+    const autoResults = await runOnRows(targets.map(s => s.host), (targetHosts) => invoke('apply_statusline_config', {
       config,
-      targetHosts: targets.map(s => s.host),
+      targetHosts,
       selectedTargets: ['cc']
-    });
+    }));
     const ok = new Set(autoResults.filter(r => r.ok).map(r => r.host));
     const done = targets.filter(s => ok.has(s.host));
     const installed = done.filter(s => !s.cc_configured).map(s => s.host);
@@ -794,11 +790,11 @@ async function apply() {
   try {
     const config = JSON.parse(JSON.stringify(cfg));
     const targets = [...selectedTargets.value];
-    const hostResults = await invoke('apply_statusline_config', {
+    const hostResults = await runOnRows([...selectedHosts.value], (targetHosts) => invoke('apply_statusline_config', {
       config,
-      targetHosts: [...selectedHosts.value],
+      targetHosts,
       selectedTargets: targets
-    });
+    }));
     results.value = hostResults;
     markApplied(hostResults.filter(r => r.ok).map(r => r.host), targets);
     const failed = hostResults.filter(r => !r.ok);

@@ -3,6 +3,7 @@ import { projects, projectRuntime, currentEpoch, beginRefresh, endRefresh, isRef
 import { syncCheckEnabled } from '../store/syncCheckStore'
 import { getProjectConfigEntry } from '../store/projectConfigStore'
 import { useLogs } from './useLogs'
+import { routeHost } from './useSshLinks'
 
 // Status check sharing beginRefresh/endRefresh indicator; uses epoch check (bumpEpoch) to discard stale mid-flight results.
 export async function checkProjectSyncStatus(project) {
@@ -14,7 +15,8 @@ export async function checkProjectSyncStatus(project) {
   beginRefresh(project.id)
   const epoch = currentEpoch(project.id)
   try {
-    const result = await invoke('check_sync_status', { project })
+    const via = await routeHost(project.remote_host)
+    const result = await invoke('check_sync_status', { project: { ...project, remote_host: via } })
     if (currentEpoch(project.id) !== epoch) return // stale - superseded mid-flight, discard silently
     const current = projectRuntime.value[project.id]
     // Missing runtime entry means project was removed; abort to avoid resurrecting deleted project state.

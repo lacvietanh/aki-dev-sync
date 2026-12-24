@@ -17,7 +17,7 @@
       <div class="host-list">
         <label v-for="h in hostOptions" :key="h" class="host-chip" :class="{ active: selectedHosts.includes(h) }">
           <input type="checkbox" :value="h" v-model="selectedHosts" />
-          {{ h === 'local' ? 'Local' : h }}
+          {{ targetLabel(h) }}
         </label>
         <div v-if="hostOptions.length === 1" class="hint no-remotes">No remote hosts configured yet - add a project with a remote host to seed there too.</div>
       </div>
@@ -25,7 +25,7 @@
       <div v-if="results.length" class="results-list allowlist-results">
         <div v-for="r in results" :key="r.host" class="result-row" :class="r.ok ? 'ok' : 'err'">
           <i class="fa-solid" :class="r.ok ? 'fa-check-circle' : 'fa-triangle-exclamation'"></i>
-          <span class="result-host">{{ r.host }}</span>
+          <span class="result-host">{{ targetLabel(r.host) }}</span>
           <span class="result-msg">{{ r.message }}</span>
         </div>
       </div>
@@ -50,6 +50,7 @@ import { ref, reactive, watch, computed } from 'vue';
 import { invoke } from '../../utils/tauri';
 import { projects } from '../../store/projectStore';
 import BaseModal from './BaseModal.vue';
+import { targetRows, targetRowsOf, targetLabel, runOnRows } from '../../composables/useSshLinks';
 
 const props = defineProps({ show: { type: Boolean, default: false } });
 defineEmits(['close']);
@@ -59,18 +60,13 @@ const status = reactive({ msg: '', err: false });
 const results = ref([]);
 const selectedHosts = ref(['local']);
 
-const hostOptions = computed(() => {
-  const remotes = new Set();
-  for (const p of projects.value) {
-    if (p.remote_host && p.remote_host !== 'local' && p.remote_host !== 'localhost') remotes.add(p.remote_host);
-  }
-  return ['local', ...remotes];
-});
+const hostOptions = computed(() => targetRows(projects.value));
 
 watch(() => props.show, (val) => {
   if (!val) return;
   status.msg = '';
   results.value = [];
+  selectedHosts.value = targetRowsOf(selectedHosts.value);
 });
 
 async function seedAllowlist() {
@@ -78,7 +74,7 @@ async function seedAllowlist() {
   status.msg = '';
   results.value = [];
   try {
-    const hostResults = await invoke('apply_gemini_allowlist', { targetHosts: [...selectedHosts.value] });
+    const hostResults = await runOnRows([...selectedHosts.value], (targetHosts) => invoke('apply_gemini_allowlist', { targetHosts }));
     results.value = hostResults;
     const failed = hostResults.filter(r => !r.ok);
     status.err = failed.length > 0;

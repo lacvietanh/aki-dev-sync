@@ -32,6 +32,7 @@ fn swap_ssh_state(from: &Path, to: &Path) -> Result<String, String> {
     fs::write(to, &current).map_err(|e| format!("Failed to write state: {}", e))?;
     fs::write(&config, &restore).map_err(|e| format!("Failed to restore SSH config: {}", e))?;
     let _ = fs::remove_file(from);
+    crate::ssh_route::clear_cache();
     Ok(restore)
 }
 
@@ -97,7 +98,9 @@ pub fn save_ssh_config(app: AppHandle, content: String) -> Result<(), String> {
 
     fs::write(&undo_path, current).map_err(|e| format!("Failed to write undo state: {}", e))?;
     let _ = fs::remove_file(&redo_path);
-    fs::write(&config, content).map_err(|e| format!("Failed to write SSH config: {}", e))
+    fs::write(&config, content).map_err(|e| format!("Failed to write SSH config: {}", e))?;
+    crate::ssh_route::clear_cache();
+    Ok(())
 }
 
 #[tauri::command]
